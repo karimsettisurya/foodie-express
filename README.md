@@ -1,6 +1,29 @@
-# FoodieExpress
+# Foodie Express
 
-A single-restaurant ordering application for customers and restaurant staff. Customers browse the menu, keep a cart across visits, order for delivery and track progress. Staff maintain the catalog, manage fulfillment and see sales in Indian rupees.
+[**Live demo**](https://foodie-express-nozc.onrender.com/) · [Public repository](https://github.com/karimsettisurya/foodie-express) · [Local setup](#local-setup) · [Code0 experience](#development-with-code0)
+
+Foodie Express is a full-stack ordering app for a single restaurant. Customers compare portions, build a cart and track delivery. Restaurant staff manage dishes, move orders through the kitchen and review sales in Indian rupees.
+
+## Try the live application
+
+The [storefront](https://foodie-express-nozc.onrender.com/) runs on Render with MongoDB Atlas. The free service can take about a minute to wake up. You can browse and use the cart without signing in.
+
+1. Select **Hyderabad Dum Biryani** and go to the second page.
+2. Add **Paneer Biryani** (₹199) and **Prawns Biryani** (₹283). Open **Cart**.
+3. Check the total. The ₹482 subtotal plus ₹24.10 tax and ₹40 delivery comes to **₹546.10**. Change a quantity to see the calculation update.
+4. For the complete order and admin workflow, use the [local setup](#local-setup) with a separate customer and admin account. Online payments are simulated.
+
+### Live screenshots
+
+| Browse the catalog | Compare portions |
+| --- | --- |
+| [![Menu with category buttons, diet and price filters, and dish photos](docs/screenshots/menu.jpg)](docs/screenshots/menu.jpg) | [![Hyderabad Dum Biryani results with half and full vegetarian portions](docs/screenshots/biryani.jpg)](docs/screenshots/biryani.jpg) |
+
+**Cart with tax and delivery** · [Open full size](docs/screenshots/cart.jpg)
+
+![The cart shows paneer and prawns biryani, quantity controls and the total](docs/screenshots/cart.jpg)
+
+These screenshots show the deployed catalog of 138 orderable options at capture time. The food images are AI-generated illustrations. The development seed creates a smaller sample catalog.
 
 ## Features
 
@@ -12,7 +35,15 @@ A single-restaurant ordering application for customers and restaurant staff. Cus
 
 ## Technology and architecture
 
-React 18, Vite, React Router, Axios, context and hooks, Recharts, Node.js, Express 5, Mongoose, MongoDB, Zod, bcrypt, JWT, Helmet, CORS and express-rate-limit. Both packages use ESM, ESLint and Prettier. Jest, Supertest and mongodb-memory-server cover the API. Vitest, jsdom and React Testing Library cover the client.
+| Layer | Implementation |
+| --- | --- |
+| Browser | React 18, Vite, React Router, Axios, Context, Recharts |
+| HTTP API | Node.js, Express 5, Zod, Helmet, CORS, express-rate-limit |
+| Identity | bcrypt password hashes and a JWT in an HTTP-only cookie |
+| Storage | MongoDB and Mongoose for users, categories, menu items and orders |
+| Tests and tooling | Jest, Supertest, mongodb-memory-server, Vitest, jsdom, React Testing Library, ESLint and Prettier |
+
+In development, Vite and Express run on separate ports. On Render, the [build script](server/scripts/build-client.mjs) compiles the client with `/api` as its API base. [Express](server/src/app.js) serves the compiled React app and API from the same origin. The [database connection](server/src/config/db.js) selects `foodie_express` on Atlas.
 
 ~~~mermaid
 flowchart LR
@@ -68,9 +99,37 @@ Each request line contains only `menuItemId` and integer `quantity` (1–20). Th
 
 Dashboard counts include all orders. Sales include only delivered gross totals including tax and delivery. The chart uses delivery dates in Asia/Kolkata for today and six preceding calendar days with zero-filled gaps. Top five items rank by all-time delivered quantity and use their latest delivered name.
 
-## Prerequisites and setup
+## Development with Code0
 
-Use Node.js 22.16 or compatible Node 22, npm and a running local MongoDB 7 or 8 instance. Use a dedicated development database. The steps below are instructions for a future environment where installing dependencies is permitted. No installation is needed for the offline checks.
+I used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) in five stages. I started by defining the data model and pricing rules, then used those rules to guide the API, interface and tests. The [original activity log](docs/CODE0_LOG.md) records the prompts and outputs from the initial implementation.
+
+| Task | How I used Code0 | Where to review |
+| --- | --- | --- |
+| 1. Database design | Asked for four Mongoose models, environment validation and a repeatable sample menu seed. | [Models](server/src/models) · [Seed](server/src/seed/seed.js) |
+| 2. Ordering API | Specified who can change an order, how the server calculates totals and which orders count toward revenue. Code0 drafted the routes, validation and aggregation logic. | [Routes](server/src/routes) · [Controllers](server/src/controllers) |
+| 3. API regression tests | Asked for checks covering invalid order lines, role boundaries and dashboard calculations with a temporary database. | [Server tests](server/tests) |
+| 4. Customer and staff screens | Used Code0 to connect the React cart, order tracking, menu editor and sales charts to the same API. | [React pages](client/src/pages) |
+| 5. Client tests and review | Asked for cart and checkout tests and a review of concurrent catalog edits. The review led to serialized writes and recovery after failed updates. | [Client tests](client/tests) · [Write queue](server/src/utils/catalogWrite.js) |
+
+One useful design decision was to keep prices under server control. A saved cart can outlive a menu edit. At checkout, the API reads the current prices and saves a snapshot on the order. This lets staff change tomorrow’s menu without rewriting yesterday’s receipts.
+
+The Code0 log describes the initial offline work. OpenAI Codex assisted with subsequent Render and Atlas configuration, catalog updates, live screenshots and submission documentation. The [verification steps](#verification) distinguish offline checks from database and browser tests.
+
+## Local setup
+
+Install Git, Node.js 22.16 or a compatible Node 22 release, npm and MongoDB 7 or 8. Start MongoDB locally or use a separate development database on Atlas. The commands below use PowerShell.
+
+### 1. Clone and install
+
+~~~powershell
+git clone https://github.com/karimsettisurya/foodie-express.git
+Set-Location foodie-express
+$env:MONGOMS_DISABLE_POSTINSTALL = 'true'
+npm --prefix server install
+npm --prefix client install
+~~~
+
+### 2. Configure the environment
 
 From the project root in PowerShell, copy templates once. Keep existing local settings if already configured.
 
@@ -92,21 +151,21 @@ if (!(Test-Path client/.env)) { Copy-Item client/.env.example client/.env }
 
 Use localhost consistently for the browser and API. Only public settings belong in Vite variables. Keep secrets out of source control. Production cookies require HTTPS and the design assumes same-site hosting.
 
-### Installation and demo data
-
-When package installation is allowed, run from the root. These commands disable automatic MongoDB binary downloads. npm still needs the packages available.
+Generate a random signing secret locally with the command below. Paste its output into `JWT_SECRET` in `server/.env`. Set `ADMIN_PASSWORD` separately before seeding. Leave `RENDER` unset locally.
 
 ~~~powershell
-$env:MONGOMS_DISABLE_POSTINSTALL = 'true'
-$env:MONGOMS_RUNTIME_DOWNLOAD = 'false'
-npm --prefix server install
-npm --prefix client install
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+~~~
+
+### 3. Seed the development database
+
+~~~powershell
 npm --prefix server run seed
 ~~~
 
 The seed creates three categories, twelve dishes and an admin. Sign in at /login with **admin@example.test** (or the configured email) and the password you set in ADMIN_PASSWORD. There is no bundled password. Rerunning preserves the existing admin password and existing dishes with matching category and name. The script refuses to promote a customer with the configured email. Register a separate customer at /register.
 
-### Development
+### 4. Run the application
 
 Open two PowerShell terminals at the root. Run the API in the first and Vite in the second.
 
@@ -120,18 +179,14 @@ npm --prefix client run dev
 
 Open http://localhost:5173 and check http://localhost:4000/api/categories for seeded categories. The API can also run with `npm --prefix server start`.
 
+Use [customer registration](http://localhost:5173/register) in one browser profile. In another, [sign in](http://localhost:5173/login) with your local seed credentials and open the [admin dashboard](http://localhost:5173/admin).
+
 ## Verification
 
 ### Offline checks
 
 ~~~powershell
 node scripts/verify-offline.mjs
-~~~
-
-If Node is outside PATH on this machine, use the local executable.
-
-~~~powershell
-& 'C:\Users\G9\AppData\Local\Programs\nodejs\node.exe' scripts/verify-offline.mjs
 ~~~
 
 This checks the file inventory, manifests, JavaScript syntax, relative import paths, service calculations, lifecycle rules, catalog write sequencing and cart logic. It does not parse JSX, start either application or contact a database.
@@ -163,7 +218,7 @@ Optional formatting rewrites source files. Use `npm --prefix server run format` 
 
 ## API reference
 
-Prefix every path with `/api`. Successful responses contain `{success,message,data}` and optionally `pagination` with page, limit, total and pages. Errors contain `{success:false,message,errors?}`. Validation errors use 400, unauthenticated requests 401, forbidden roles 403, missing records 404, conflicts 409, invalid business operations 422, throttling 429 and unexpected errors 500. Lists default to page 1 and limit 12 with a maximum of 100. Mongoose resource identifiers use `_id`. The public user profile uses `id` and excludes password hashes.
+Prefix every path with `/api`. Successful responses contain `{success,message,data}` and optionally `pagination` with page, limit, total and pages. Errors contain `{success:false,message,errors?}`. Validation errors use 400, unauthenticated requests 401, forbidden roles 403, missing records 404, conflicts 409, invalid business operations 422, throttling 429 and unexpected errors 500. Lists default to page 1 and limit 12 with a maximum of 50. Mongoose resource identifiers use `_id`. The public user profile uses `id` and excludes password hashes.
 
 | Method | Path | Role | Request | Response data |
 |---|---|---|---|---|
@@ -201,16 +256,6 @@ Use a session cookie from registration or login. For cross-origin browser reques
 
 Payment accepts `cod` or `mock_online`. An optional second address line uses `line2`. An admin update body such as `{"status":"preparing"}` advances a placed order.
 
-## Screenshot placeholders
-
-| Screen | Planned capture |
-|---|---|
-| Menu and filters | docs/screenshots/menu.png |
-| Cart and checkout | docs/screenshots/checkout.png |
-| Customer timeline | docs/screenshots/order.png |
-| Admin menu and orders | docs/screenshots/management.png |
-| Sales dashboard | docs/screenshots/dashboard.png |
-
 ## Known Limitations
 
 - Mock online payments, manual refresh, no delivery integration and no image uploads. Images use optional HTTPS URLs.
@@ -218,8 +263,3 @@ Payment accepts `cod` or `mock_online`. An optional second address line uses `li
 - Catalog write serialization and auth throttling are process-local. Multiple API instances require shared coordination. Run the seed separately from active catalog edits.
 - Cart data belongs to the browser. Logout clears the session cookie. JWTs expire after two hours and have no server-side revocation list.
 - Menu changes between the preflight and final order request can change the amount. The API always uses its current prices.
-- No package lockfiles or screenshots were generated offline. Confirm dependency compatibility, build, browser behavior and database integrations before release.
-
-## AI Development Experience – Code0
-
-Code0 assisted with the design, schema and API implementation, component development, tests and review. The offline checks isolate pricing, lifecycle and cart behavior from dependencies. The activity log in [docs/CODE0_LOG.md](docs/CODE0_LOG.md) keeps the assessment author's observations and independent verification separate from generated work.
