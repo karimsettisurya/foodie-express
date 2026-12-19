@@ -1,0 +1,108 @@
+import { beforeAll,afterAll,test,expect,jest } from '@jest/globals'
+import { randomBytes } from 'node:crypto'
+import request from 'supertest'
+import mongoose from 'mongoose'
+import { MongoMemoryServer } from 'mongodb-memory-server'
+import { User } from '../src/models/User.js'
+import { Order } from '../src/models/Order.js'
+
+jest.setTimeout(60000)
+let db,app,customer,other,admin,dish
+const credentials = {email:'customer@example.test',password:'demo-test-only'}
+const body = () => ({
+  items:[{menuItemId:dish._id,quantity:2}],
+  deliveryAddress:{line1:'10 Park Road',city:'Pune',state:'Maharashtra',postalCode:'411001'},
+  phone:'9876543210',paymentMethod:'cod'
+})
+async function register(email) {
+  const agent = request.agent(app)
+  const res = await agent.post('/api/auth/register').send({...credentials,email,name:'Sam'}).expect(201)
+  expect(res.body.data.role).toBe('customer')
+  expect(res.text).not.toContain('passwordHash')
+  return agent
+}
+beforeAll(async()=>{
+  process.env.MONGOMS_RUNTIME_DOWNLOAD = 'false'
+  db = await MongoMemoryServer.create()
+  Object.assign(process.env,{NODE_ENV:'test',MONGO_URI:db.getUri(),JWT_SECRET:randomBytes(32).toString('hex'),
+    CLIENT_ORIGIN:'http://localhost:5173',PORT:'4000'})
+  await mongoose.connect(db.getUri())
+  app = (await import('../src/app.js')).app
+  await Promise.all(Object.values(mongoose.models).map(model=>model.init()))
+  customer = await register(credentials.email)
+  other = await register('other@example.test')
+  admin = await register('admin@example.test')
+  await User.updateOne({email:'admin@example.test'},{role:'admin'})
+  const cat = await admin.post('/api/categories').send({name:'Rice'}).expect(201)
+  const res = await admin.post('/api/menu').send({category:cat.body.data._id,name:'Pulao',isVeg:true,pricePaise:10000}).expect(201)
+  dish = res.body.data
+})
+afterAll(async()=>{
+  await mongoose.disconnect()
+  await db?.stop()
+})
+test('session, roles and logout',async()=>{
+  const agent = request.agent(app)
+  await agent.get('/api/auth/me').expect(401)
+  await agent.post('/api/auth/register').send({...credentials,name:'Admin',role:'admin'}).expect(400)
+  await agent.post('/api/auth/register').send({...credentials,name:'Duplicate'}).expect(409)
+  await agent.post('/api/auth/login').send(credentials).expect(200)
+  await agent.get('/api/auth/me').expect(200)
+  await agent.post('/api/menu').send({}).expect(403)
+  await agent.get('/api/admin/dashboard').expect(403)
+  await agent.post('/api/auth/logout').expect(200)
+  await agent.get('/api/auth/me').expect(401)
+})
+test('menu filters and occupied category',async()=>{
+  const result = await request(app).get('/api/menu?q=ula&isVeg=true&sort=price_asc&limit=1').expect(200)
+  expect(result.body.pagination.total).toBe(1)
+  await admin.delete('/api/categories/'+dish.category).expect(409)
+})
+test('rejects client prices, missing and unavailable items',async()=>{
+  const post = payload=>customer.post('/api/orders').send(payload)
+  await post({...body(),totalPaise:1}).expect(400)
+  const input = body()
+  input.items[0].pricePaise = 1
+  await post(input).expect(400)
+  await post({...body(),items:[{menuItemId:new mongoose.Types.ObjectId(),quantity:1}]}).expect(422)
+  await admin.patch('/api/menu/'+dish._id).send({available:false}).expect(200)
+  await post(body()).expect(422)
+  await admin.patch('/api/menu/'+dish._id).send({available:true}).expect(200)
+})
+const create = async()=> (await customer.post('/api/orders').send(body()).expect(201)).body.data
+const update = (id,status)=>admin.patch('/api/admin/orders/'+id+'/status').send({status})
+test('scopes orders and preserves prices through delivery',async()=>{
+  const order = await create()
+  const url = '/api/orders/'+order._id
+  expect(order.totalPaise).toBe(25000)
+  await other.get(url).expect(404)
+  await other.patch(url+'/cancel').expect(404)
+  await admin.patch('/api/menu/'+dish._id).send({pricePaise:9000}).expect(200)
+  expect((await customer.get(url)).body.data.items[0].unitPricePaise).toBe(10000)
+  await update(order._id,'delivered').expect(422)
+  await update(order._id,'preparing').expect(200)
+  await customer.patch(url+'/cancel').expect(422)
+  await update(order._id,'out_for_delivery').expect(200)
+  await update(order._id,'delivered').expect(200)
+  await update(order._id,'cancelled').expect(422)
+  const cancelled = await create()
+  await customer.patch('/api/orders/'+cancelled._id+'/cancel').expect(200)
+  const {data} = (await admin.get('/api/admin/dashboard').expect(200)).body
+  expect(data.revenuePaise).toBe(25000)
+  expect(data.ordersByStatus.cancelled).toBe(1)
+  expect(data.topItems[0].quantity).toBe(2)
+  expect(data.revenueByDay).toHaveLength(7)
+  expect(data.revenueByDay.reduce((sum,row)=>sum+row.revenuePaise,0)).toBe(25000)
+  const today = data.revenueByDay.at(-1).date
+  const midnight = Date.parse(today+'T00:00:00+05:30')
+  await Order.updateOne({_id:order._id},{deliveredAt:new Date(midnight-1)})
+  const days = (await admin.get('/api/admin/dashboard').expect(200)).body.data.revenueByDay
+  expect(days.at(-2).revenuePaise).toBe(25000)
+  expect(days.at(-1).revenuePaise).toBe(0)
+})
+test('only one concurrent transition succeeds',async()=>{
+  const order = await create()
+  const results = await Promise.all([update(order._id,'preparing'),customer.patch('/api/orders/'+order._id+'/cancel')])
+  expect(results.map(r=>r.status).sort()).toEqual([200,422])
+  expect((await Order.findById(order._id)).history).toHaveLength(2)
+})

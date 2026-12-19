@@ -1,0 +1,9 @@
+import 'dotenv/config'
+import { z } from 'zod'
+export const env = z.object({
+  NODE_ENV: z.enum(['development','production','test']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  MONGO_URI: z.string().regex(/^mongodb(\+srv)?:\/\//),
+  CLIENT_ORIGIN: z.string().url().refine(value => new URL(value).origin === value),
+  JWT_SECRET: z.string().min(32)
+}).parse(process.env)

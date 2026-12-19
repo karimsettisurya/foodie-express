@@ -1,0 +1,27 @@
+import helmet from 'helmet'
+import cors from 'cors'
+import cookieParser from 'cookie-parser'
+import { env } from './config/env.js'
+import { ApiError } from './utils/ApiError.js'
+import { authRoutes } from './routes/auth.js'
+import { menuRoutes } from './routes/menu.js'
+import { orderRoutes } from './routes/order.js'
+import { dashboardRoutes } from './routes/dashboard.js'
+import express from 'express'
+import { notFound } from './middleware/notFound.js'
+import { errorHandler } from './middleware/errorHandler.js'
+
+export const app = express()
+app.use(helmet(),cors({origin:env.CLIENT_ORIGIN,credentials:true}),cookieParser())
+app.use((req,res,next)=>{
+  const origin = req.get('Origin')
+  if (!['GET','HEAD','OPTIONS'].includes(req.method) && origin && origin !== env.CLIENT_ORIGIN)
+    return next(new ApiError(403,'Origin denied'))
+  next()
+})
+app.use(express.json({limit:'32kb'}))
+app.use('/api/auth',authRoutes)
+app.use('/api',menuRoutes)
+app.use('/api',orderRoutes)
+app.use('/api',dashboardRoutes)
+app.use(notFound, errorHandler)
