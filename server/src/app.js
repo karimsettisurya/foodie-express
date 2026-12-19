@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import helmet from 'helmet'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
@@ -24,4 +25,12 @@ app.use('/api/auth',authRoutes)
 app.use('/api',menuRoutes)
 app.use('/api',orderRoutes)
 app.use('/api',dashboardRoutes)
+if (process.env.RENDER === 'true') {
+  app.set('trust proxy', 1)
+  const dist = fileURLToPath(new URL('../../client/dist/', import.meta.url))
+  app.use(express.static(dist))
+  app.get(/^(?!\/api(?:\/|$)).*/, (req, res) => {
+    res.sendFile('index.html', { root: dist })
+  })
+}
 app.use(notFound, errorHandler)
