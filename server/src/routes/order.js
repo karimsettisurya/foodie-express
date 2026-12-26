@@ -1,3 +1,4 @@
+import { subscribe } from '../services/events.js'
 import { Router } from 'express'
 import { z } from 'zod'
 import { auth } from '../middleware/auth.js'
@@ -20,6 +21,7 @@ const order = z.object({
 const customer = authorize('customer')
 const admin = authorize('admin','staff')
 export const orderRoutes = Router()
+orderRoutes.get('/events',auth,subscribe)
 orderRoutes.post('/orders',auth,customer,validate(order),place)
 orderRoutes.get('/orders/mine',auth,customer,validate(paging,'query'),list)
 orderRoutes.get('/orders/:id',auth,validateId,detail)

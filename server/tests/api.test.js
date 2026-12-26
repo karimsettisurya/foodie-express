@@ -184,3 +184,20 @@ test('staff handles orders only, settings gate checkout, admin actions are audit
   const {body:result}=await admin.post('/api/admin/images').type('image/png').send(png).expect(201)
   await customer.get(result.data).expect('Content-Type',/webp/).expect(200)
 })
+
+test('order change stream emits only a refresh signal to the owner',async()=>{
+  const {startEvents,stopEvents,subscribe}=await import('../src/services/events.js')
+  const {EventEmitter}=await import('node:events')
+  const res=new EventEmitter()
+  res.set=()=>{}
+  res.end=()=>res.emit('close')
+  const signal=new Promise(resolve=>{res.write=msg=>{if(msg.startsWith('data:'))resolve(msg)}})
+  const user=await User.findOne({email:credentials.email})
+  startEvents()
+  try{
+    subscribe({user},res)
+    await new Promise(resolve=>setTimeout(resolve,500))
+    await Order.updateOne({user:user.id},{$currentDate:{updatedAt:true}},{timestamps:false})
+    expect(await signal).toBe('data: refresh\n\n')
+  }finally{await stopEvents()}
+},15000)
