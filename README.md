@@ -147,7 +147,9 @@ Open http://localhost:4000. Use `docker compose --env-file server/.env down` to 
 From a new clone, use PowerShell. If you already have local settings, keep them. Start a fresh local MongoDB instance in a dedicated data directory with `mongod --replSet rs0 --bind_ip 127.0.0.1 --dbpath <directory>`. Initialize that new replica once with `mongosh --eval "rs.initiate()"` and wait for the primary.
 
 ~~~powershell
-git clone --branch production-readiness https://github.com/karimsettisurya/foodie-express.git
+# If starting from the supplied Git bundle, run these two commands first.
+# Skip them when already at the repository root or using the extracted ZIP.
+git clone --branch production-readiness ./Foodie-Express-production.bundle foodie-express
 Set-Location foodie-express
 Copy-Item server/.env.example server/.env
 Copy-Item client/.env.example client/.env
