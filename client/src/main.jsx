@@ -5,5 +5,13 @@ import { CartProvider } from './context/CartContext.jsx'
 import { ErrorBoundary } from './components/UI.jsx'
 import App from './App.jsx'
 createRoot(document.getElementById('root')).render(
-  <ErrorBoundary><BrowserRouter><AuthProvider><CartProvider><App/></CartProvider></AuthProvider></BrowserRouter></ErrorBoundary>
+  <ErrorBoundary>
+    <BrowserRouter>
+      <AuthProvider>
+        <CartProvider>
+          <App />
+        </CartProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  </ErrorBoundary>,
 )
