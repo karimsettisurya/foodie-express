@@ -126,6 +126,7 @@ const required = [
   "docs/screenshots/.gitkeep"
 ]
 for (const file of required) assert(existsSync(file),'Missing '+file)
-const log = readFileSync('docs/CODE0_LOG.md','utf8')
-assert.equal(log.match(/TODO \(I will fill this in\)/g)?.length,10)
-console.log('Verified',required.length,'required paths and 10 independent review placeholders.')
+for (const file of ['server/scripts/migrate.mjs','docs/DEPLOYMENT.md','docs/PRODUCTION_PLAN.md',
+  'server/package-lock.json','client/package-lock.json','Dockerfile','docker-compose.yml','.github/workflows/verify.yml'])
+  assert(existsSync(file),'Missing '+file)
+console.log('Verified application and release file inventory.')

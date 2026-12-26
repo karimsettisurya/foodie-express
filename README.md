@@ -2,7 +2,9 @@
 
 [**Live demo**](https://foodie-express-nozc.onrender.com/) · [Public repository](https://github.com/karimsettisurya/foodie-express) · [Local setup](#local-setup) · [Code0 experience](#development-with-code0)
 
-Foodie Express is a full-stack ordering app for a single restaurant. Customers compare portions, build a cart and track delivery. Restaurant staff manage dishes, move orders through the kitchen and review sales in Indian rupees.
+Foodie Express is a full-stack ordering app for a single restaurant. Customers compare portions, build a cart and track delivery. Staff handle orders. Administrators also manage dishes and review sales in Indian rupees.
+
+**Release candidate** · [Plan and baseline](docs/PRODUCTION_PLAN.md) · [Deployment and recovery](docs/DEPLOYMENT.md). The live demo and screenshots below predate this branch. Use a disposable local database to evaluate the changes.
 
 ## Try the live application
 
@@ -33,15 +35,20 @@ These screenshots show the deployed catalog of 138 orderable options at capture 
 - Personal history, order timeline and cancellation while placed.
 - Admin category and item CRUD, availability toggle, status filtering, valid next steps and a sales dashboard.
 
+- Customers can save up to eight addresses, change passwords, request verification, reset access and rebuild a cart from an earlier order at current prices.
+- Staff can search orders by ID, six-character suffix or ten-digit mobile number and update fulfilment. Staff have no catalog, analytics, settings or audit access.
+- Admins can pause ordering, configure daily India-time hours (including overnight), restrict PINs, upload images and review write history. Equal opening and closing times mean all day. Empty PIN lists allow all valid PIN codes.
+- Order views receive Server-Sent Events, with ten-second polling when disconnected. The menu and cart load first, with larger views such as charts loaded on demand.
+
 ## Technology and architecture
 
 | Layer | Implementation |
 | --- | --- |
 | Browser | React 18, Vite, React Router, Axios, Context, Recharts |
-| HTTP API | Node.js, Express 5, Zod, Helmet, CORS, express-rate-limit |
+| HTTP API | Node.js, Express 5, Zod, Helmet, CORS, MongoDB-backed counters |
 | Identity | bcrypt password hashes and a JWT in an HTTP-only cookie |
 | Storage | MongoDB and Mongoose for users, categories, menu items and orders |
-| Tests and tooling | Jest, Supertest, mongodb-memory-server, Vitest, jsdom, React Testing Library, ESLint and Prettier |
+| Tests and tooling | Jest, Supertest, mongodb-memory-server, Vitest, jsdom, React Testing Library, Playwright, ESLint and Prettier |
 
 In development, Vite and Express run on separate ports. On Render, the [build script](server/scripts/build-client.mjs) compiles the client with `/api` as its API base. [Express](server/src/app.js) serves the compiled React app and API from the same origin. The [database connection](server/src/config/db.js) selects `foodie_express` on Atlas.
 
@@ -55,7 +62,11 @@ flowchart LR
   API --> Guards[Auth, roles and validation]
   Guards --> Controllers[Controllers]
   Controllers --> Rules[Pricing and transitions]
-  Controllers --> DB[Mongoose and MongoDB]
+  Controllers --> DB[MongoDB replica set via Mongoose]
+  DB --> Watch[Order change stream per worker]
+  Watch -->|SSE refresh| UI
+  Controllers --> Mail[Email adapter]
+  Controllers --> StorageAPI[Object storage adapter]
   Controllers --> Errors[JSON error handler]
 ~~~
 
@@ -85,17 +96,17 @@ foodie-express/
 ~~~mermaid
 stateDiagram-v2
   [*] --> placed
-  placed --> preparing : admin
-  preparing --> out_for_delivery : admin
-  out_for_delivery --> delivered : admin
-  placed --> cancelled : customer owner or admin
+  placed --> preparing : staff or admin
+  preparing --> out_for_delivery : staff or admin
+  out_for_delivery --> delivered : staff or admin
+  placed --> cancelled : customer owner, staff or admin
   delivered --> [*]
   cancelled --> [*]
 ~~~
 
-Only the current owner or an admin can read an order. Each transition matches the stored status in the database update and appends an event. An invalid transition returns 422. Another customer's order returns 404.
+Only the current owner, staff or an admin can read an order. Each transition matches the stored status in the database update and appends an event. An invalid transition returns 422. Another customer's order returns 404.
 
-Each request line contains only `menuItemId` and integer `quantity` (1–20). The API rejects duplicate dishes, empty orders, more than 100 distinct dishes, unknown fields and unavailable menu items. Each stored line includes its name and unit price snapshot. Menu prices and order totals are integer paise. Tax is 5% of the subtotal rounded once to the nearest paisa, half up. Delivery costs ₹40. Two ₹100 dishes cost ₹250 including ₹10 tax.
+Each request line contains `menuItemId`, `expectedPricePaise` for comparison and integer `quantity` (1–20). The API rejects duplicate dishes, empty orders, more than 100 distinct dishes, unknown fields and unavailable menu items. Each stored line includes its name and unit price snapshot. Menu prices and order totals are integer paise. Tax is 5% of the subtotal rounded once to the nearest paisa, half up. Delivery costs ₹40. Two ₹100 dishes cost ₹250 including ₹10 tax.
 
 Dashboard counts include all orders. Sales include only delivered gross totals including tax and delivery. The chart uses delivery dates in Asia/Kolkata for today and six preceding calendar days with zero-filled gaps. Top five items rank by all-time delivered quantity and use their latest delivered name.
 
@@ -113,157 +124,133 @@ I used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?
 
 One useful design decision was to keep prices under server control. A saved cart can outlive a menu edit. At checkout, the API reads the current prices and saves a snapshot on the order. This lets staff change tomorrow’s menu without rewriting yesterday’s receipts.
 
-The Code0 log describes the initial offline work. OpenAI Codex assisted with subsequent Render and Atlas configuration, catalog updates, live screenshots and submission documentation. The [verification steps](#verification) distinguish offline checks from database and browser tests.
+The Code0 log describes the initial offline work. OpenAI Codex assisted with subsequent Render and Atlas configuration, catalog updates, live screenshots and submission documentation. This production-readiness branch also used Codex for the implementation and local validation. The [verification steps](#verification) distinguish offline checks from database and browser tests.
 
 ## Local setup
 
-Install Git, Node.js 22.16 or a compatible Node 22 release, npm and MongoDB 7 or 8. Start MongoDB locally or use a separate development database on Atlas. The commands below use PowerShell.
+Use Node.js 24, npm and MongoDB 7 or newer configured as a **replica set**. A single local member is enough. Transactions protect catalog writes, store policy, status changes and checkout. Order notifications use change streams. Do not connect development, CI or test processes to Atlas production.
 
-### 1. Clone and install
+### Run with Docker Compose
+
+Copy `server/.env.example` to `server/.env` and set unique local `JWT_SECRET` and `ADMIN_PASSWORD` values. From the repository root run the following commands. Compose uses its own local MongoDB volume and publishes the app only on loopback.
+
+~~~sh
+docker compose --env-file server/.env up -d --build
+docker compose --env-file server/.env exec app npm run migrate
+docker compose --env-file server/.env exec app npm run seed
+~~~
+
+Open http://localhost:4000. Use `docker compose --env-file server/.env down` to stop the services without removing local data.
+
+### Run from source
+
+From a new clone, use PowerShell. If you already have local settings, keep them. Start a fresh local MongoDB instance in a dedicated data directory with `mongod --replSet rs0 --bind_ip 127.0.0.1 --dbpath <directory>`. Initialize that new replica once with `mongosh --eval "rs.initiate()"` and wait for the primary.
 
 ~~~powershell
-git clone https://github.com/karimsettisurya/foodie-express.git
+git clone --branch production-readiness https://github.com/karimsettisurya/foodie-express.git
 Set-Location foodie-express
+Copy-Item server/.env.example server/.env
+Copy-Item client/.env.example client/.env
 $env:MONGOMS_DISABLE_POSTINSTALL = 'true'
-npm --prefix server install
-npm --prefix client install
-~~~
-
-### 2. Configure the environment
-
-From the project root in PowerShell, copy templates once. Keep existing local settings if already configured.
-
-~~~powershell
-if (!(Test-Path server/.env)) { Copy-Item server/.env.example server/.env }
-if (!(Test-Path client/.env)) { Copy-Item client/.env.example client/.env }
-~~~
-
-| File | Setting | Local value or action |
-|---|---|---|
-| server/.env | PORT | 4000 |
-| server/.env | MONGO_URI | mongodb://127.0.0.1:27017/foodie_express |
-| server/.env | CLIENT_ORIGIN | http://localhost:5173 without trailing slash |
-| server/.env | NODE_ENV | development |
-| server/.env | JWT_SECRET | Set a private random value of at least 32 characters |
-| server/.env | ADMIN_EMAIL | admin@example.test |
-| server/.env | ADMIN_PASSWORD | Choose a private demo password, minimum 12 characters, maximum 72 UTF-8 bytes |
-| client/.env | VITE_API_URL | http://localhost:4000/api |
-
-Use localhost consistently for the browser and API. Only public settings belong in Vite variables. Keep secrets out of source control. Production cookies require HTTPS and the design assumes same-site hosting.
-
-Generate a random signing secret locally with the command below. Paste its output into `JWT_SECRET` in `server/.env`. Set `ADMIN_PASSWORD` separately before seeding. Leave `RENDER` unset locally.
-
-~~~powershell
+npm --prefix server ci
+npm --prefix client ci
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ~~~
 
-### 3. Seed the development database
+Put the generated value in `server/.env` as `JWT_SECRET`. Set a separate local admin password before seeding. Keep both files out of Git.
 
 ~~~powershell
+npm --prefix server run migrate
 npm --prefix server run seed
-~~~
-
-The seed creates three categories, twelve dishes and an admin. Sign in at /login with **admin@example.test** (or the configured email) and the password you set in ADMIN_PASSWORD. There is no bundled password. Rerunning preserves the existing admin password and existing dishes with matching category and name. The script refuses to promote a customer with the configured email. Register a separate customer at /register.
-
-### 4. Run the application
-
-Open two PowerShell terminals at the root. Run the API in the first and Vite in the second.
-
-~~~powershell
 npm --prefix server run dev
 ~~~
 
-~~~powershell
-npm --prefix client run dev
-~~~
+In a second terminal at the project root run `npm --prefix client run dev`. Open http://localhost:5173 and check http://localhost:4000/ready. The seed creates three categories, twelve dishes and an admin. Repeating it preserves the existing password. Register a separate customer to test ordering. To provision a verified employee account, an authorized operator can run `npm --prefix server run staff -- employee@example.test`. This revokes previous sessions and records the role change. Never grant a role solely on the basis of a supplied email.
 
-Open http://localhost:5173 and check http://localhost:4000/api/categories for seeded categories. The API can also run with `npm --prefix server start`.
+### Environment reference
 
-Use [customer registration](http://localhost:5173/register) in one browser profile. In another, [sign in](http://localhost:5173/login) with your local seed credentials and open the [admin dashboard](http://localhost:5173/admin).
+Only `VITE_API_URL` belongs in the client configuration. Other application settings are server-side. Omit optional provider variables entirely when unused.
+
+| Variable | Purpose |
+| --- | --- |
+| NODE_ENV | development, test or production. Production requires HTTPS for session cookies. |
+| PORT | API port, default 4000. Render supplies this value. |
+| CLIENT_ORIGIN | Exact browser origin without a trailing slash, locally http://localhost:5173 |
+| MONGO_URI | Local example `mongodb://127.0.0.1:27017/foodie_express?replicaSet=rs0` |
+| JWT_SECRET | Private signing secret of at least 32 characters shared by server instances |
+| ADMIN_EMAIL, ADMIN_PASSWORD | Local seed only. Password length 12 or more characters, at most 72 UTF-8 bytes. |
+| VITE_API_URL | http://localhost:4000/api for development, /api when building the single-origin app |
+| SERVE_CLIENT | true serves client/dist and listens on all interfaces. Defaults to false. |
+| RENDER | Platform-provided flag enabling the client build, static hosting, one trusted proxy and database name foodie_express |
+| MAIL_API_KEY, MAIL_FROM | Resend key and verified sender address |
+| STORAGE_URL, STORAGE_KEY | Supabase project HTTPS origin and server-only JWT API key for the dishes bucket |
+| ERROR_WEBHOOK | Optional HTTPS endpoint for sanitized error notifications |
+| MONGOMS_SYSTEM_BINARY | Absolute path to the local mongod executable for tests |
+| MONGOMS_DISABLE_POSTINSTALL, MONGOMS_RUNTIME_DOWNLOAD | Use true and false respectively to prevent automatic test database binary downloads |
+
+The local email adapter keeps links in a private in-process test inbox. It does not deliver to a real mailbox. The local image adapter stores up to 50 images in memory. Production returns 503 for unconfigured provider operations. The real storage adapter converts JPEG, PNG or WebP uploads up to 4 MiB to WebP, strips metadata and caps width at 960 pixels. Configure both providers in staging before release.
 
 ## Verification
 
-### Offline checks
+Run from the repository root after installing dependencies. Keep ports 4813 and 4814 free. Tests create temporary local replica sets. The standalone smoke check repeats migrations and seeding, then checks record counts.
 
 ~~~powershell
-node scripts/verify-offline.mjs
-~~~
-
-This checks the file inventory, manifests, JavaScript syntax, relative import paths, service calculations, lifecycle rules, catalog write sequencing and cart logic. It does not parse JSX, start either application or contact a database.
-
-### Full suite with dependencies
-
-Use a locally available compatible mongod executable for the temporary test server. Set MONGOMS_SYSTEM_BINARY to its absolute path if it is outside PATH. The integration suite disables runtime binary downloads and creates its own temporary database.
-
-~~~powershell
-$env:MONGOMS_RUNTIME_DOWNLOAD = 'false'
 $env:MONGOMS_SYSTEM_BINARY = (Get-Command mongod -ErrorAction Stop).Source
-npm --prefix server test
-npm --prefix client test
+$env:MONGOMS_RUNTIME_DOWNLOAD = 'false'
+node scripts/verify-offline.mjs
 npm --prefix server run lint
 npm --prefix client run lint
+npm --prefix server test
+npm --prefix client test
+npm --prefix server audit
+npm --prefix client audit
+Push-Location server
+node scripts/smoke.mjs
+Pop-Location
+$env:VITE_API_URL = '/api'
 npm --prefix client run build
+node server/node_modules/@playwright/test/cli.js install chromium --only-shell
+npm --prefix server run e2e
+Remove-Item Env:VITE_API_URL
 ~~~
 
-Optional formatting rewrites source files. Use `npm --prefix server run format` and `npm --prefix client run format` when desired.
+The Chromium tests use a mobile customer window and a separate admin browser context on a second Node process. They exercise registration, keyboard dismissal, totals, order creation and delivery through SSE and polling. [CI](.github/workflows/verify.yml) also builds a container. Run manual keyboard, screen reader, zoom, high contrast and small-device checks before making a WCAG conformance claim.
 
-### Manual checklist
+## API guide
 
-1. Seed twice and check category and dish counts. Register a customer, sign out and sign in again.
-2. Search for paneer, filter by category and diet, change price order, then add two items and reload. Verify the cart survives.
-3. Try an invalid PIN and phone. Check that neither submits. Place a valid order and compare its total to the example formula.
-4. Open another customer session and try the first order URL. Expect 404. Cancel a placed order and verify its terminal timeline.
-5. Sign in as admin in a separate browser profile. Edit a dish price and confirm the previous receipt stays unchanged. Toggle availability and verify checkout rejects a stale cart.
-6. Advance a second order through preparation and delivery. Refresh the customer detail screen after each step. Verify cancellation disappears after preparation and only delivered revenue increases.
+All paths below use the `/api` prefix except `/health` and `/ready`. Send cookies and `X-Foodie-Request: 1` on writes. The API rejects cross-site writes and unexpected browser origins. The non-simple header requires a successful CORS preflight for cross-origin scripts. Sessions last two hours. Logout, password reset and password change invalidate all sessions for that account. Email verification is available to customers and required for staff provisioning.
 
-## API reference
+| Routes | Access and use |
+| --- | --- |
+| POST /auth/register, /auth/login, /auth/logout | Register as customer, authenticate, end all sessions |
+| GET /auth/me, GET or PUT /auth/profile | Signed-in identity, name and saved addresses |
+| POST /auth/password, /auth/verification | Current and new password, or send verification link |
+| POST /auth/forgot, /auth/reset, /auth/verify | Request recovery or consume a single-use token within 30 minutes |
+| GET /categories, /menu, /menu/:id, /store | Public catalog and service policy. Menu filters include q, category, isVeg and sort. |
+| POST /categories or /menu, PATCH or DELETE by ID | Admin catalog writes |
+| POST /orders, GET /orders/mine | Customer checkout and history |
+| GET /orders/:id, PATCH /orders/:id/cancel | Owner, staff or admin. Cancellation requires placed status. |
+| GET /admin/orders, PATCH /admin/orders/:id/status | Staff or admin, with status and q filters on the list |
+| GET /events | Authenticated invalidation stream. Details are reloaded under the current role. |
+| GET /admin/dashboard, GET /admin/audit, PUT /admin/store, POST /admin/images | Admin analytics, history, policy and raw image uploads |
+| GET /health, GET /ready | Process health and writable replica readiness |
 
-Prefix every path with `/api`. Successful responses contain `{success,message,data}` and optionally `pagination` with page, limit, total and pages. Errors contain `{success:false,message,errors?}`. Validation errors use 400, unauthenticated requests 401, forbidden roles 403, missing records 404, conflicts 409, invalid business operations 422, throttling 429 and unexpected errors 500. Lists default to page 1 and limit 12 with a maximum of 50. Mongoose resource identifiers use `_id`. The public user profile uses `id` and excludes password hashes.
+Catalog, order and audit lists accept `page` and `limit` (default 12, maximum 50). Dashboard aggregates are bounded. The client collects all category pages for the category picker.
 
-| Method | Path | Role | Request | Response data |
-|---|---|---|---|---|
-| POST | /auth/register | Public | name, email, password | 201 public user, set JWT cookie |
-| POST | /auth/login | Public | email, password | 200 public user, set JWT cookie |
-| GET | /auth/me | Either signed-in role | - | 200 public user |
-| POST | /auth/logout | Public | - | 200 null, clear cookie |
-| GET | /categories | Public | - | 200 Category[] |
-| POST | /categories | Admin | name, description? | 201 Category |
-| PATCH | /categories/:id | Admin | changed category fields | 200 Category |
-| DELETE | /categories/:id | Admin | - | 200 null |
-| GET | /menu | Public | category?, q?, isVeg?, sort? (price_asc or price_desc), page?, limit? | 200 MenuItem[] with availability and pagination |
-| GET | /menu/:id | Public | - | 200 MenuItem |
-| POST | /menu | Admin | category, name, pricePaise, isVeg, description?, imageUrl?, available? | 201 MenuItem |
-| PATCH | /menu/:id | Admin | changed fields including available | 200 MenuItem |
-| DELETE | /menu/:id | Admin | - | 200 null |
-| POST | /orders | Customer | items[{menuItemId,quantity}], deliveryAddress, phone, paymentMethod | 201 Order |
-| GET | /orders/mine | Customer | page?, limit? | 200 Order[] with pagination |
-| GET | /orders/:id | Owner or admin | - | 200 Order with history |
-| PATCH | /orders/:id/cancel | Owner or admin | - | 200 Order |
-| GET | /admin/orders | Admin | status?, page?, limit? | 200 Order[] with pagination |
-| PATCH | /admin/orders/:id/status | Admin | status | 200 Order |
-| GET | /admin/dashboard | Admin | - | 200 totalOrders, revenuePaise, ordersByStatus, topItems, revenueByDay |
+### Checkout contract
 
-Use a session cookie from registration or login. For cross-origin browser requests send credentials. The checkout request below uses a placeholder menu ID. Substitute an actual menu item ID.
+Generate a random UUID for each distinct checkout attempt. Retry an uncertain response with the same key and identical payload. The unique index is scoped to the customer. A key reused for different details returns 409. A changed price returns 409 and missing or unavailable dishes return 422. Refresh and ask for confirmation. Only the database supplies the actual unit prices. Replace the example identifiers and price with current local data.
 
 ~~~json
 {
-  "items": [{"menuItemId":"0123456789abcdef01234567","quantity":2}],
-  "deliveryAddress":{"line1":"11 Main Road","city":"Pune","state":"Maharashtra","postalCode":"411001"},
+  "requestKey": "f96937e2-07c0-4f48-a4d5-8fd98c0d3bcb",
+  "items": [{"menuItemId":"0123456789abcdef01234567","quantity":2,"expectedPricePaise":10000}],
+  "deliveryAddress":{"line1":"11 Test Road","city":"Pune","state":"Maharashtra","postalCode":"411001"},
   "phone":"9876543210",
   "paymentMethod":"cod"
 }
 ~~~
 
-Payment accepts only `cod`. An optional second address line uses `line2`. An admin update body such as `{"status":"preparing"}` advances a placed order.
+## Release considerations
 
-## Known Limitations
-
-- Manual refresh, no delivery integration and no image uploads. Images use optional HTTPS URLs.
-- One restaurant, INR, India-specific phone and PIN validation and a flat delivery charge.
-- Catalog write serialization and auth throttling are process-local. Multiple API instances require shared coordination. Run the seed separately from active catalog edits.
-- Cart data belongs to the browser. Logout clears the session cookie. JWTs expire after two hours and have no server-side revocation list.
-- Menu changes between the preflight and final order request can change the amount. The API always uses its current prices.
-
-## Optional providers
-
-Set `MAIL_API_KEY` and `MAIL_FROM` for Resend. Set `STORAGE_URL` to your Supabase project HTTPS origin and `STORAGE_KEY` to the server-side API key for the public dishes bucket. Omit these settings locally for memory-only delivery and image storage. Keep keys on the server.
+The shared transaction fence favors consistency for one restaurant and can limit throughput. Benchmark peak loads and transaction retries before scaling. Login and write quotas use fixed windows and hashed IP keys. Verify forwarded addresses and tune limits for shared networks. Review infrastructure logs for query data before enabling order searches by phone. Email delivery is asynchronous without durable retries. Monitor stream failures, backup coverage, orphaned uploads and audit retention. See [deployment guidance](docs/DEPLOYMENT.md).
