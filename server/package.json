@@ -6,6 +6,8 @@
     "postinstall": "node scripts/build-client.mjs",
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
+    "migrate": "node scripts/migrate.mjs",
+    "e2e": "playwright test --config playwright.config.mjs",
     "seed": "node src/seed/seed.js",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -29,6 +31,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",
+    "@playwright/test": "^1.66.1",
     "eslint": "^9.22.0",
     "globals": "^16.0.0",
     "jest": "^29.7.0",
