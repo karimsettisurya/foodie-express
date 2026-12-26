@@ -1,0 +1,39 @@
+name: Verify Foodie Express
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MONGOMS_DISABLE_POSTINSTALL: 'true'
+      VITE_API_URL: /api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm ci --prefix server
+      - run: npm ci --prefix client
+      - run: node scripts/verify-offline.mjs
+      - run: npm --prefix server run lint && npm --prefix client run lint
+      - run: npm --prefix server audit && npm --prefix client audit
+      - name: Provide disposable MongoDB binary
+        run: |
+          docker pull mongo:7.0
+          container=$(docker create mongo:7.0)
+          docker cp "$container:/usr/bin/mongod" "$RUNNER_TEMP/mongod"
+          docker rm "$container"
+          "$RUNNER_TEMP/mongod" --version
+          echo "MONGOMS_SYSTEM_BINARY=$RUNNER_TEMP/mongod" >> "$GITHUB_ENV"
+      - run: npm --prefix server test
+      - run: npm --prefix client test
+      - run: npm --prefix client run build
+      - run: node server/node_modules/@playwright/test/cli.js install --with-deps chromium --only-shell
+      - run: npm --prefix server run e2e
+      - run: docker build -t foodie-express:ci .

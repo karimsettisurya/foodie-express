@@ -6,6 +6,6 @@ if (process.env.RENDER === 'true') {
     stdio: 'inherit',
     env: { ...process.env, VITE_API_URL: '/api' }
   }
-  execFileSync('npm', ['install', '--include=dev'], options)
+  execFileSync('npm', ['ci', '--include=dev'], options)
   execFileSync('npm', ['run', 'build'], options)
 }

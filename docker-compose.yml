@@ -1,0 +1,31 @@
+services:
+  mongo:
+    image: mongo:7.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - database:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --eval 'try { if (!rs.isMaster().ismaster) { rs.status(); quit(1) } } catch(e) { rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]}); quit(1) }'
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  app:
+    build: .
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4000:4000"
+    environment:
+      NODE_ENV: development
+      MONGO_URI: mongodb://mongo:27017/foodie_express?replicaSet=rs0
+      CLIENT_ORIGIN: http://localhost:4000
+      JWT_SECRET: ${JWT_SECRET:?set a local signing key}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.test}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set a local seed password}
+    stop_grace_period: 30s
+volumes:
+  database:
