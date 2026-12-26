@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { accounts } from './routes/account.js'
 import helmet from 'helmet'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
@@ -22,7 +23,7 @@ app.use((req,res,next)=>{
   next()
 })
 app.use(express.json({limit:'32kb'}))
-app.use('/api/auth',authRoutes)
+app.use('/api/auth',authRoutes,accounts)
 app.use('/api',menuRoutes)
 app.use('/api',orderRoutes)
 app.use('/api',dashboardRoutes)

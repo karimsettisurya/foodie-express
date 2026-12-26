@@ -143,3 +143,21 @@ test('concurrent category deletion and creation cannot leave an orphan',async()=
     admin.post('/api/menu').send({name:'Test',pricePaise:100,category:cat._id,isVeg:true})])
   expect([[200,404],[409,201]]).toContainEqual(results.map(r=>r.status))
 })
+
+test('profile, one-use email verification and password recovery',async()=>{
+  const {inbox}=await import('../src/services/mail.js')
+  const email='profile@example.test', agent=await register(email)
+  const addresses=[{label:'Home',...body().deliveryAddress,phone:body().phone}]
+  await agent.put('/api/auth/profile').send({name:'Pat',addresses,role:'admin'}).expect(400)
+  await agent.put('/api/auth/profile').send({name:'Pat',addresses}).expect(200)
+  await agent.post('/api/auth/verification').expect(200)
+  const token=inbox.get(email).split('=')[1]
+  await agent.post('/api/auth/verify').send({token}).expect(200)
+  await agent.post('/api/auth/verify').send({token}).expect(400)
+  expect((await agent.get('/api/auth/profile')).body.data).toMatchObject({verified:true,addresses})
+  await agent.post('/api/auth/forgot').send({email}).expect(200)
+  const reset={token:inbox.get(email).split('=')[1],password:'replacement-test'}
+  await agent.post('/api/auth/reset').send(reset).expect(200)
+  await agent.post('/api/auth/reset').send(reset).expect(400)
+  await agent.get('/api/auth/me').expect(401)
+})

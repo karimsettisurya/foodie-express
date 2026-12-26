@@ -2,6 +2,10 @@ import 'dotenv/config'
 import { z } from 'zod'
 export const env = z.object({
   NODE_ENV: z.enum(['development','production','test']).default('development'),
+  MAIL_API_KEY:z.string().min(1).optional(),
+  MAIL_FROM:z.string().email().optional(),
+  STORAGE_URL:z.string().url().startsWith('https://').optional(),
+  STORAGE_KEY:z.string().min(1).optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   MONGO_URI: z.string().regex(/^mongodb(\+srv)?:\/\//),
   CLIENT_ORIGIN: z.string().url().refine(value => new URL(value).origin === value),

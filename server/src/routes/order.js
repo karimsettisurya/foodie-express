@@ -8,11 +8,12 @@ import { statuses } from '../models/Order.js'
 import { place,list,detail,change } from '../controllers/order.js'
 
 const text = z.string().trim().min(1).max(150)
+export const address=z.object({line1:text,line2:z.string().trim().max(150).optional(),city:text,state:text,
+  postalCode:z.string().regex(/^\d{6}$/)}).strict()
 const order = z.object({
   requestKey:z.string().uuid(),
   items:z.array(z.object({menuItemId:id,expectedPricePaise:z.number().int().positive(),quantity:z.number().int().min(1).max(20)}).strict()).min(1).max(100),
-  deliveryAddress:z.object({line1:text,line2:z.string().trim().max(150).optional(),city:text,state:text,
-    postalCode:z.string().regex(/^\d{6}$/)}).strict(),
+  deliveryAddress:address,
   phone:z.string().regex(/^(?:\+91)?[6-9]\d{9}$/),
   paymentMethod:z.literal('cod')
 }).strict()

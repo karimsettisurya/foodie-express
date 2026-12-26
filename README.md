@@ -263,3 +263,7 @@ Payment accepts only `cod`. An optional second address line uses `line2`. An adm
 - Catalog write serialization and auth throttling are process-local. Multiple API instances require shared coordination. Run the seed separately from active catalog edits.
 - Cart data belongs to the browser. Logout clears the session cookie. JWTs expire after two hours and have no server-side revocation list.
 - Menu changes between the preflight and final order request can change the amount. The API always uses its current prices.
+
+## Optional providers
+
+Set `MAIL_API_KEY` and `MAIL_FROM` for Resend. Set `STORAGE_URL` to your Supabase project HTTPS origin and `STORAGE_KEY` to the server-side API key for the public dishes bucket. Omit these settings locally for memory-only delivery and image storage. Keep keys on the server.
