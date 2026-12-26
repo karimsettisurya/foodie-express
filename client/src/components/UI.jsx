@@ -1,4 +1,4 @@
-import { createContext,useContext,useEffect,useState } from 'react'
+import { Component,useRef,createContext,useContext,useEffect,useState } from 'react'
 const Toast = createContext(null)
 export const useToast = ()=>useContext(Toast)
 export function ToastProvider({children}) {
@@ -26,10 +26,30 @@ export function Pagination({query,page,setPage}) {
     <span>{page} / {pages}</span><button disabled={page>=pages} onClick={()=>setPage(page+1)}>Next</button></div>
 }
 export function Modal({title,close,children,drawer=false}) {
-  return <div className="shade" onMouseDown={e=>{if(e.target===e.currentTarget) close()}}>
-    <section role="dialog" aria-label={title} aria-modal="true" className={drawer?'panel drawer':'panel modal'}
-      onKeyDown={event=>{if(event.key==='Escape') close()}}>
-      <div className="row"><h2>{title}</h2><button autoFocus className="quiet" aria-label="Close" onClick={close}>×</button></div>
-      {children}
-    </section></div>
+  const dialog=useRef(null)
+  useEffect(()=>{
+    const element=dialog.current
+    const trigger=document.activeElement
+    element.showModal()
+    return ()=>{element.close();trigger?.focus()}
+  },[])
+  return <dialog ref={dialog} aria-label={title} className={drawer?'panel drawer':'panel modal'}
+    onCancel={event=>{event.preventDefault();close()}}
+    onClick={event=>{if(event.target===dialog.current){
+      const rect=event.target.getBoundingClientRect()
+      if(event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) close()
+    }}}>
+    <div className="row"><h2>{title}</h2><button className="quiet" aria-label="Close" onClick={close}>×</button></div>
+    {children}
+  </dialog>
+}
+
+export class ErrorBoundary extends Component {
+  state={failed:false}
+  static getDerivedStateFromError(){return {failed:true}}
+  render(){
+    if(this.state.failed)return <main role="alert"><h1>Page unavailable</h1>
+      <p>Reload the menu to try again.</p><a href="/">Return to menu</a></main>
+    return this.props.children
+  }
 }

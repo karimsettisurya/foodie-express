@@ -1,3 +1,4 @@
+import { lazy,Suspense } from 'react'
 import { Routes,Route,NavLink,Link,useNavigate } from 'react-router-dom'
 import { ProtectedRoute } from './routes/ProtectedRoute.jsx'
 import { AdminRoute } from './routes/AdminRoute.jsx'
@@ -6,16 +7,19 @@ import { useCart } from './context/CartContext.jsx'
 import { Loader,ToastProvider,useToast } from './components/UI.jsx'
 import { Menu } from './pages/Menu.jsx'
 import { Cart,CartDrawer } from './pages/Cart.jsx'
-import { Checkout } from './pages/Checkout.jsx'
-import { Login,Register } from './pages/Login.jsx'
-import { MyOrders } from './pages/MyOrders.jsx'
-import { OrderDetail } from './pages/OrderDetail.jsx'
-import { AdminDashboard } from './pages/admin/AdminDashboard.jsx'
-import { ManageMenu } from './pages/admin/ManageMenu.jsx'
-import { ManageOrders } from './pages/admin/ManageOrders.jsx'
-import { Access,Account } from './pages/Account.jsx'
-import { Settings } from './pages/admin/Settings.jsx'
 import './styles.css'
+
+const Checkout=lazy(()=>import('./pages/Checkout.jsx').then(module=>({default:module.Checkout})))
+const Login=lazy(()=>import('./pages/Login.jsx').then(module=>({default:module.Login})))
+const Register=lazy(()=>import('./pages/Login.jsx').then(module=>({default:module.Register})))
+const MyOrders=lazy(()=>import('./pages/MyOrders.jsx').then(module=>({default:module.MyOrders})))
+const OrderDetail=lazy(()=>import('./pages/OrderDetail.jsx').then(module=>({default:module.OrderDetail})))
+const AdminDashboard=lazy(()=>import('./pages/admin/AdminDashboard.jsx').then(module=>({default:module.AdminDashboard})))
+const ManageMenu=lazy(()=>import('./pages/admin/ManageMenu.jsx').then(module=>({default:module.ManageMenu})))
+const ManageOrders=lazy(()=>import('./pages/admin/ManageOrders.jsx').then(module=>({default:module.ManageOrders})))
+const Access=lazy(()=>import('./pages/Account.jsx').then(module=>({default:module.Access})))
+const Account=lazy(()=>import('./pages/Account.jsx').then(module=>({default:module.Account})))
+const Settings=lazy(()=>import('./pages/admin/Settings.jsx').then(module=>({default:module.Settings})))
 
 function Navbar() {
   const {user,logout} = useAuth()
@@ -40,9 +44,9 @@ function Navbar() {
 export default function App() {
   const {loading,error} = useAuth()
   if (loading) return <Loader/>
-  return <ToastProvider><Navbar/><CartDrawer/><main>
+  return <ToastProvider><a className="skip" href="#content">Skip to content</a><Navbar/><CartDrawer/><main id="content" tabIndex={-1}>
     {error && <p role="alert">{error} Reload to restore your session.</p>}
-    <Routes>
+    <Suspense fallback={<Loader/>}><Routes>
       <Route path="/" element={<Menu/>}/>
       <Route path="/cart" element={<Cart/>}/>
       <Route path="/login" element={<Login/>}/>
@@ -62,5 +66,5 @@ export default function App() {
       <Route element={<ProtectedRoute role="customer,admin,staff"/>}><Route path="/account" element={<Account/>}/></Route>
       <Route element={<ProtectedRoute role="admin,staff"/>}><Route path="/admin/orders" element={<ManageOrders/>}/></Route>
       <Route path="*" element={<Link to="/">Page not found. Return to menu</Link>}/>
-    </Routes></main></ToastProvider>
+    </Routes></Suspense></main></ToastProvider>
 }
