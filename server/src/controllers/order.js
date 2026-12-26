@@ -1,3 +1,4 @@
+import { Store,checkStore,audit } from '../services/store.js'
 import { createHash } from 'node:crypto'
 import { atomic } from '../utils/catalogWrite.js'
 import { Order } from '../models/Order.js'
@@ -7,7 +8,7 @@ import { found,paginate } from '../utils/list.js'
 import { send } from '../utils/respond.js'
 import { ApiError } from '../utils/ApiError.js'
 
-const visible = req => req.user.role==='admin' ? {} : {user:req.user._id}
+const visible = req => ['admin','staff'].includes(req.user.role) ? {} : {user:req.user._id}
 export async function place(req,res) {
   const {items,requestKey,...details} = req.input
   const user=req.user._id
@@ -18,6 +19,7 @@ export async function place(req,res) {
       if(prior.fingerprint!==fingerprint) throw new ApiError(409,'Order key already used for different details')
       return prior._id
     }
+    checkStore(await Store.findById('main').session(session),details.deliveryAddress.postalCode)
     const menu=await MenuItem.find({_id:{$in:items.map(line=>line.menuItemId)}}).session(session).lean()
     const priced=priceOrder(items,menu)
     if(priced.items.some((line,i)=>line.unitPricePaise!==items[i].expectedPricePaise))
@@ -30,6 +32,10 @@ export async function place(req,res) {
 }
 export function list(req,res) {
   const filter = visible(req)
+  const q=req.input.q
+  if(q?.length===24) filter._id=q
+  if(q?.length===10) filter.phone={$in:[q,'+91'+q]}
+  if(q?.length===6) filter.$expr={$eq:[{$substrBytes:[{$toString:'$_id'},18,6]},q.toLowerCase()]}
   if (req.input.status) filter.status = req.input.status
   return paginate(res,Order,filter,req.input)
 }
@@ -39,14 +45,18 @@ export async function detail(req,res) {
 export const change = target => async (req,res) => {
   const status = target || req.input.status
   const filter = {_id:req.params.id,...visible(req)}
-  const current = found(await Order.findOne(filter).select('status'))
+  const order=await atomic(async session=>{
+  const current = found(await Order.findOne(filter).select('status').session(session))
   checkTransition(current.status,status)
   const at = new Date()
   const update = {status}
   if (status==='delivered') update.deliveredAt = at
   const order = await Order.findOneAndUpdate({...filter,status:current.status},
     {$set:update,$push:{history:{status,at,changedBy:req.user._id}}},
-    {new:true,runValidators:true})
+    {returnDocument:'after',runValidators:true,session})
   if (!order) throw new ApiError(422,'Status changed. Refresh the order.')
+  if(req.user.role!=='customer') await audit(req,'order.'+status,order.id,session)
+  return order
+  })
   return send(res,order)
 }

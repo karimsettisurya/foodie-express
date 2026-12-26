@@ -1,3 +1,3 @@
 import { ApiError } from '../utils/ApiError.js'
-export const authorize = role => (req,res,next) =>
-  req.user.role === role ? next() : next(new ApiError(403,'Access denied'))
+export const authorize = (...roles) => (req,res,next) =>
+  roles.includes(req.user.role) ? next() : next(new ApiError(403,'Access denied'))

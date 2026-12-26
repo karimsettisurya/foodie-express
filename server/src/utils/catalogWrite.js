@@ -1,3 +1,4 @@
+import { audit } from '../services/store.js'
 import mongoose from 'mongoose'
 import { send } from './respond.js'
 
@@ -12,6 +13,10 @@ export async function atomic(work) {
   },{readConcern:{level:'snapshot'},writeConcern:{w:'majority'}})
 }
 export const catalogWrite = handler => async (req,res)=>{
-  const result = await atomic(session=>handler(req,session))
+  const result = await atomic(async session=>{
+    const saved=await handler(req,session)
+    await audit(req,req.method+' '+req.route.path,req.params.id||saved._id,session)
+    return saved
+  })
   return send(res,result,req.method==='POST'?201:200)
 }

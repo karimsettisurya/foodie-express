@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { accounts } from './routes/account.js'
+import { operations } from './routes/operations.js'
 import helmet from 'helmet'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
@@ -15,7 +16,7 @@ import { errorHandler } from './middleware/errorHandler.js'
 
 export const app = express()
 app.disable('x-powered-by')
-app.use(helmet({referrerPolicy:{policy:'no-referrer'}}),cors({origin:env.CLIENT_ORIGIN,credentials:true}),cookieParser())
+app.use(helmet({contentSecurityPolicy:{directives:{imgSrc:["'self'",'data:',...(env.STORAGE_URL?[new URL(env.STORAGE_URL).origin]:[])]}},referrerPolicy:{policy:'no-referrer'}}),cors({origin:env.CLIENT_ORIGIN,credentials:true}),cookieParser())
 app.use((req,res,next)=>{
   const origin = req.get('Origin')
   if (!['GET','HEAD','OPTIONS'].includes(req.method) && (req.get('X-Foodie-Request') !== '1' || (origin && origin !== env.CLIENT_ORIGIN) || req.get('Sec-Fetch-Site') === 'cross-site'))
@@ -24,7 +25,7 @@ app.use((req,res,next)=>{
 })
 app.use(express.json({limit:'32kb'}))
 app.use('/api/auth',authRoutes,accounts)
-app.use('/api',menuRoutes)
+app.use('/api',operations,menuRoutes)
 app.use('/api',orderRoutes)
 app.use('/api',dashboardRoutes)
 if (process.env.RENDER === 'true') {

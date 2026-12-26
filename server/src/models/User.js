@@ -8,6 +8,6 @@ const schema = new Schema({
   verifyHash:{type:String,select:false},verifyUntil:Date,
   addresses:{type:[{label:String,line1:String,line2:String,city:String,state:String,postalCode:String,phone:String}],default:[]},
   sessionVersion:{type:Number,default:0},
-  role: { type:String, enum:['customer','admin'], default:'customer' }
+  role: { type:String, enum:['customer','admin','staff'], default:'customer' }
 }, { timestamps:true, toJSON:{ transform(doc, result) { delete result.passwordHash } } })
 export const User = model('User', schema)

@@ -13,7 +13,7 @@ const category = z.object({name:z.string().trim().min(1).max(90),description:z.s
 const dish = category.extend({
   category:id,pricePaise:z.number().int().positive().max(10000000),isVeg:z.boolean(),
   available:z.boolean().optional(),
-  imageUrl:z.union([z.literal(''),z.string().url().max(1000).startsWith('https://')]).optional()
+  imageUrl:z.union([z.literal(''),z.string().regex(/^\/api\/images\/[a-f0-9-]+\.webp$/),z.string().url().max(1000).startsWith('https://')]).optional()
 })
 const filters = paging.extend({category:id.optional(),q:z.string().trim().max(80).optional(),
   sort:z.enum(['price_asc','price_desc']).optional(),isVeg:z.enum(['true','false']).optional()})
