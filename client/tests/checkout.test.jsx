@@ -45,3 +45,11 @@ test('asks for confirmation on price changes',async()=>{
   expect(await screen.findByRole('alert')).toHaveTextContent('menu changed')
   expect(api.post).not.toHaveBeenCalled()
 })
+
+test('legacy receipts retain their original payment description', async()=>{
+  const { Receipt } = await import('../src/pages/OrderDetail.jsx')
+  const order = {paymentMethod:'online',history:[],deliveryAddress:{},items:[],
+    subtotalPaise:100,taxPaise:5,deliveryFeePaise:4000,totalPaise:4105}
+  render(<Receipt order={order}/>)
+  expect(screen.getByText('Online payment (historical)')).toBeVisible()
+})
