@@ -60,6 +60,7 @@ test('menu filters and occupied category',async()=>{
 })
 test('rejects client prices, missing and unavailable items',async()=>{
   const post = payload=>customer.post('/api/orders').send(payload)
+  await post({...body(),paymentMethod:'card'}).expect(400)
   await post({...body(),totalPaise:1}).expect(400)
   const input = body()
   input.items[0].pricePaise = 1

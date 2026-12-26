@@ -22,6 +22,8 @@ function address() {
 }
 test('validates address, PIN and phone before contacting API',()=>{
   mount()
+  expect(screen.getByText('Cash on Delivery')).toBeVisible()
+  expect(screen.queryByRole('combobox')).toBeNull()
   submit()
   expect(screen.getByRole('alert')).toHaveTextContent('street address')
   address()

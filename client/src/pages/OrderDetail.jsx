@@ -11,7 +11,7 @@ export function Receipt({order}) {
   return <div className="stack">
     <OrderTimeline order={order}/>
     <p>{[line1,line2,city,state,postalCode].filter(Boolean).join(', ')} · {order.phone}</p>
-    <small>{order.paymentMethod==='cod'?'Cash on delivery':'Online (mock)'}</small>
+    <small>{order.paymentMethod==='cod'?'Cash on delivery':'Online payment (historical)'}</small>
     {order.items.map(item=><div className="row" key={item.menuItemId}>
       <span>{item.quantity} × {item.name}</span><strong>{money(item.unitPricePaise*item.quantity)}</strong></div>)}
     <OrderSummary value={order}/>

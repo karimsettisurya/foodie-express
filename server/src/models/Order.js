@@ -13,7 +13,7 @@ const schema = new Schema({
   items:{type:[line],immutable:true,validate:items=>items.length>0},
   deliveryAddress:{line1:text,line2:String,city:text,state:text,postalCode:{...text,match:/^\d{6}$/}},
   phone:text,
-  paymentMethod:{type:String,enum:['cod','mock_online'],required:true},
+  paymentMethod:{type:String,enum:['cod'],immutable:true,required:true},
   currency:{type:String,enum:['INR'],default:'INR'},
   subtotalPaise:amount,taxPaise:amount,deliveryFeePaise:amount,totalPaise:amount,
   status:{type:String,enum:statuses,default:'placed'},

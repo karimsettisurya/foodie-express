@@ -13,7 +13,7 @@ const order = z.object({
   deliveryAddress:z.object({line1:text,line2:z.string().trim().max(150).optional(),city:text,state:text,
     postalCode:z.string().regex(/^\d{6}$/)}).strict(),
   phone:z.string().regex(/^(?:\+91)?[6-9]\d{9}$/),
-  paymentMethod:z.enum(['cod','mock_online'])
+  paymentMethod:z.literal('cod')
 }).strict()
 const customer = authorize('customer')
 const admin = authorize('admin')

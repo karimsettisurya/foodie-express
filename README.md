@@ -11,7 +11,7 @@ The [storefront](https://foodie-express-nozc.onrender.com/) runs on Render with 
 1. Select **Hyderabad Dum Biryani** and go to the second page.
 2. Add **Paneer Biryani** (₹199) and **Prawns Biryani** (₹283). Open **Cart**.
 3. Check the total. The ₹482 subtotal plus ₹24.10 tax and ₹40 delivery comes to **₹546.10**. Change a quantity to see the calculation update.
-4. For the complete order and admin workflow, use the [local setup](#local-setup) with a separate customer and admin account. Online payments are simulated.
+4. For the complete order and admin workflow, use the [local setup](#local-setup) with a separate customer and admin account.
 
 ### Live screenshots
 
@@ -29,7 +29,7 @@ These screenshots show the deployed catalog of 138 orderable options at capture 
 
 - Public dishes with name search, category and diet filters, price sorting, pagination and availability.
 - Customer registration, login, logout and protected pages. The browser stores cart contents locally. The server owns the session identity and pricing.
-- Cash on Delivery and simulated online payments. Checkout rechecks the selected dishes, collects an Indian address and phone number, and retains the cart on failure.
+- Cash on Delivery only. Checkout rechecks the selected dishes, collects an Indian address and phone number, and retains the cart on failure.
 - Personal history, order timeline and cancellation while placed.
 - Admin category and item CRUD, availability toggle, status filtering, valid next steps and a sales dashboard.
 
@@ -254,11 +254,11 @@ Use a session cookie from registration or login. For cross-origin browser reques
 }
 ~~~
 
-Payment accepts `cod` or `mock_online`. An optional second address line uses `line2`. An admin update body such as `{"status":"preparing"}` advances a placed order.
+Payment accepts only `cod`. An optional second address line uses `line2`. An admin update body such as `{"status":"preparing"}` advances a placed order.
 
 ## Known Limitations
 
-- Mock online payments, manual refresh, no delivery integration and no image uploads. Images use optional HTTPS URLs.
+- Manual refresh, no delivery integration and no image uploads. Images use optional HTTPS URLs.
 - One restaurant, INR, India-specific phone and PIN validation and a flat delivery charge.
 - Catalog write serialization and auth throttling are process-local. Multiple API instances require shared coordination. Run the seed separately from active catalog edits.
 - Cart data belongs to the browser. Logout clears the session cookie. JWTs expire after two hours and have no server-side revocation list.

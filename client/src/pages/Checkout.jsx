@@ -16,7 +16,7 @@ export function Checkout() {
   async function submit(e) {
     e.preventDefault()
     if (busy) return
-    const {phone,paymentMethod,...deliveryAddress} = Object.fromEntries(new FormData(e.currentTarget))
+    const {phone,...deliveryAddress} = Object.fromEntries(new FormData(e.currentTarget))
     if (['line1','city','state'].some(k=>!deliveryAddress[k].trim())) return setError('Enter your street address, city and state.')
     if (!/^\d{6}$/.test(deliveryAddress.postalCode)) return setError('Enter a six-digit PIN code.')
     if (!/^(?:\+91)?[6-9]\d{9}$/.test(phone)) return setError('Enter a valid Indian mobile number.')
@@ -32,7 +32,7 @@ export function Checkout() {
       if (current.some((item,i)=>item.pricePaise!==lines[i].pricePaise || item.name!==lines[i].name))
         return setError('The menu changed. Review the updated total before submitting again.')
       const items = lines.map(({_id,quantity})=>({menuItemId:_id,quantity}))
-      const {data} = await api.post('/orders',{items,deliveryAddress,phone,paymentMethod})
+      const {data} = await api.post('/orders',{items,deliveryAddress,phone,paymentMethod:'cod'})
       dispatch({type:'clear'})
       toast('Order placed')
       navigate('/orders/'+data._id,{replace:true})
@@ -43,8 +43,7 @@ export function Checkout() {
     <form noValidate className="panel stack" onSubmit={submit}>
       {Object.entries(fields).map(([name,label])=><label key={name}>{label}
         <input name={name} required={name!=='line2'} maxLength={150} type={name==='phone'?'tel':'text'}/></label>)}
-      <label>Payment method<select name="paymentMethod"><option value="cod">Cash on Delivery</option>
-        <option value="mock_online">Pay Online (mock, no charge)</option></select></label>
+      <p>Cash on Delivery</p>
       {error && <p role="alert">{error}</p>}
       <button disabled={busy}>{busy?'Checking…':'Place order'}</button>
     </form>
