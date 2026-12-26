@@ -10,6 +10,8 @@ const line = new Schema({
 },{_id:false})
 const schema = new Schema({
   user,
+  requestKey:{type:String,select:false},
+  fingerprint:{type:String,select:false},
   items:{type:[line],immutable:true,validate:items=>items.length>0},
   deliveryAddress:{line1:text,line2:String,city:text,state:text,postalCode:{...text,match:/^\d{6}$/}},
   phone:text,
@@ -20,6 +22,7 @@ const schema = new Schema({
   history:[{_id:false,status:{type:String,enum:statuses,required:true},at:{type:Date,default:Date.now},changedBy:user}],
   deliveredAt:Date
 },{timestamps:true})
+schema.index({user:1,requestKey:1},{unique:true,partialFilterExpression:{requestKey:{$type:'string'}}})
 schema.index({user:1,createdAt:-1})
 schema.index({status:1,createdAt:-1})
 schema.index({deliveredAt:1})

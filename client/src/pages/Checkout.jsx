@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef,useState } from 'react'
 import { Link,useNavigate } from 'react-router-dom'
 import { useCart } from '../context/CartContext.jsx'
 import { totals } from '../context/cart.js'
@@ -9,6 +9,7 @@ import { OrderSummary } from './Cart.jsx'
 const fields = {line1:'Street address',line2:'Apartment (optional)',city:'City',state:'State',postalCode:'PIN code',phone:'Mobile number'}
 export function Checkout() {
   const {lines,dispatch} = useCart()
+  const pending=useRef(null)
   const navigate = useNavigate()
   const toast = useToast()
   const [busy,setBusy] = useState(false)
@@ -31,8 +32,10 @@ export function Checkout() {
       if (current.some(item=>!item.available)) return setError('Remove unavailable dishes in your cart before ordering.')
       if (current.some((item,i)=>item.pricePaise!==lines[i].pricePaise || item.name!==lines[i].name))
         return setError('The menu changed. Review the updated total before submitting again.')
-      const items = lines.map(({_id,quantity})=>({menuItemId:_id,quantity}))
-      const {data} = await api.post('/orders',{items,deliveryAddress,phone,paymentMethod:'cod'})
+      const items = lines.map(({_id,quantity,pricePaise})=>({menuItemId:_id,quantity,expectedPricePaise:pricePaise}))
+      const signature=JSON.stringify({items,deliveryAddress,phone})
+      if (pending.current?.signature!==signature) pending.current={signature,key:crypto.randomUUID()}
+      const {data} = await api.post('/orders',{requestKey:pending.current.key,items,deliveryAddress,phone,paymentMethod:'cod'})
       dispatch({type:'clear'})
       toast('Order placed')
       navigate('/orders/'+data._id,{replace:true})

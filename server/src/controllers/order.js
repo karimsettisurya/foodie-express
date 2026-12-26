@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { atomic } from '../utils/catalogWrite.js'
 import { Order } from '../models/Order.js'
 import { MenuItem } from '../models/MenuItem.js'
 import { priceOrder,checkTransition } from '../services/order.service.js'
@@ -7,11 +9,24 @@ import { ApiError } from '../utils/ApiError.js'
 
 const visible = req => req.user.role==='admin' ? {} : {user:req.user._id}
 export async function place(req,res) {
-  const {items,...details} = req.input
-  const menu = await MenuItem.find({_id:{$in:items.map(line=>line.menuItemId)}}).lean()
-  const order = await Order.create({...details,...priceOrder(items,menu),user:req.user._id,
-    history:[{status:'placed',changedBy:req.user._id}]})
-  return send(res,order,201)
+  const {items,requestKey,...details} = req.input
+  const user=req.user._id
+  const fingerprint=createHash('sha256').update(JSON.stringify(req.input)).digest('hex')
+  const id=await atomic(async session=>{
+    const prior=await Order.findOne({user,requestKey}).select('+fingerprint').session(session)
+    if(prior){
+      if(prior.fingerprint!==fingerprint) throw new ApiError(409,'Order key already used for different details')
+      return prior._id
+    }
+    const menu=await MenuItem.find({_id:{$in:items.map(line=>line.menuItemId)}}).session(session).lean()
+    const priced=priceOrder(items,menu)
+    if(priced.items.some((line,i)=>line.unitPricePaise!==items[i].expectedPricePaise))
+      throw new ApiError(409,'Prices changed. Review the updated total and confirm again.')
+    const order=new Order({...details,...priced,user,requestKey,fingerprint,history:[{status:'placed',changedBy:user}]})
+    await order.save({session})
+    return order._id
+  })
+  return send(res,await Order.findById(id),201)
 }
 export function list(req,res) {
   const filter = visible(req)

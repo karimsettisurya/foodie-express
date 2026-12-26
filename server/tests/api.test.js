@@ -1,16 +1,18 @@
 import { beforeAll,afterAll,test,expect,jest } from '@jest/globals'
-import { randomBytes } from 'node:crypto'
+import { randomBytes,randomUUID } from 'node:crypto'
 import request from 'supertest'
 import mongoose from 'mongoose'
-import { MongoMemoryServer } from 'mongodb-memory-server'
+import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import { User } from '../src/models/User.js'
 import { Order } from '../src/models/Order.js'
 
 jest.setTimeout(60000)
 let db,app,customer,other,admin,dish
 const credentials = {email:'customer@example.test',password:'demo-test-only'}
+let expectedPricePaise=10000
 const body = () => ({
-  items:[{menuItemId:dish._id,quantity:2}],
+  requestKey:randomUUID(),
+  items:[{menuItemId:dish._id,expectedPricePaise,quantity:2}],
   deliveryAddress:{line1:'10 Park Road',city:'Pune',state:'Maharashtra',postalCode:'411001'},
   phone:'9876543210',paymentMethod:'cod'
 })
@@ -23,7 +25,7 @@ async function register(email) {
 }
 beforeAll(async()=>{
   process.env.MONGOMS_RUNTIME_DOWNLOAD = 'false'
-  db = await MongoMemoryServer.create()
+  db = await MongoMemoryReplSet.create({replSet:{count:1}})
   Object.assign(process.env,{NODE_ENV:'test',MONGO_URI:db.getUri(),JWT_SECRET:randomBytes(32).toString('hex'),
     CLIENT_ORIGIN:'http://localhost:5173',PORT:'4000'})
   await mongoose.connect(db.getUri())
@@ -52,6 +54,7 @@ test('session, roles and logout',async()=>{
   await agent.get('/api/admin/dashboard').expect(403)
   await agent.post('/api/auth/logout').expect(200)
   await agent.get('/api/auth/me').expect(401)
+  await customer.post('/api/auth/login').send(credentials).expect(200)
 })
 test('menu filters and occupied category',async()=>{
   const result = await request(app).get('/api/menu?q=ula&isVeg=true&sort=price_asc&limit=1').expect(200)
@@ -65,7 +68,7 @@ test('rejects client prices, missing and unavailable items',async()=>{
   const input = body()
   input.items[0].pricePaise = 1
   await post(input).expect(400)
-  await post({...body(),items:[{menuItemId:new mongoose.Types.ObjectId(),quantity:1}]}).expect(422)
+  await post({...body(),items:[{menuItemId:new mongoose.Types.ObjectId(),expectedPricePaise,quantity:1}]}).expect(422)
   await admin.patch('/api/menu/'+dish._id).send({available:false}).expect(200)
   await post(body()).expect(422)
   await admin.patch('/api/menu/'+dish._id).send({available:true}).expect(200)
@@ -86,6 +89,7 @@ test('scopes orders and preserves prices through delivery',async()=>{
   await update(order._id,'out_for_delivery').expect(200)
   await update(order._id,'delivered').expect(200)
   await update(order._id,'cancelled').expect(422)
+  expectedPricePaise=9000
   const cancelled = await create()
   await customer.patch('/api/orders/'+cancelled._id+'/cancel').expect(200)
   const {data} = (await admin.get('/api/admin/dashboard').expect(200)).body
@@ -119,4 +123,23 @@ test('logout and password changes revoke copied cookies',async()=>{
     await agent.post('/api/auth/'+action).send({current:credentials.password,password:'changed-test-only'}).expect(200)
     await request(app).get('/api/auth/me').set('Cookie',login.headers['set-cookie'][0].split(';')[0]).expect(401)
   }
+})
+
+test('checkout retries converge, mismatched keys and stale price fail',async()=>{
+  const payload=body()
+  const post=data=>customer.post('/api/orders').send(data)
+  const [a,b]=await Promise.all([post(payload).expect(201),post(payload).expect(201)])
+  expect(a.body.data._id).toBe(b.body.data._id)
+  expect(await Order.countDocuments({requestKey:payload.requestKey})).toBe(1)
+  await post({...payload,phone:'9876543211'}).expect(409)
+  const stale=body()
+  stale.items[0].expectedPricePaise++
+  await post(stale).expect(409)
+  expect(await Order.countDocuments({requestKey:stale.requestKey})).toBe(0)
+})
+test('concurrent category deletion and creation cannot leave an orphan',async()=>{
+  const {body:{data:cat}}=await admin.post('/api/categories').send({name:'Race'}).expect(201)
+  const results=await Promise.all([admin.delete('/api/categories/'+cat._id),
+    admin.post('/api/menu').send({name:'Test',pricePaise:100,category:cat._id,isVeg:true})])
+  expect([[200,404],[409,201]]).toContainEqual(results.map(r=>r.status))
 })

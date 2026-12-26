@@ -53,3 +53,20 @@ test('legacy receipts retain their original payment description', async()=>{
   render(<Receipt order={order}/>)
   expect(screen.getByText('Online payment (historical)')).toBeVisible()
 })
+
+test('a checkout retry reuses the key and sends expected unit prices',async()=>{
+  mount()
+  address()
+  fill('PIN code','411001')
+  fill('Mobile number','9876543210')
+  api.get.mockResolvedValue({data:item})
+  api.post.mockRejectedValue(new Error('Retry'))
+  submit()
+  await screen.findByText('Retry')
+  submit()
+  await screen.findByText('Retry')
+  const payload=api.post.mock.calls[0][1]
+  expect(payload.items[0].expectedPricePaise).toBe(10000)
+  expect(payload.requestKey).toBeTruthy()
+  expect(api.post.mock.calls[1][1].requestKey).toEqual(payload.requestKey)
+})
