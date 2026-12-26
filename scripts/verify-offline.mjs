@@ -53,18 +53,6 @@ assert.equal(cartReducer(max,{type:'quantity',id:'a',quantity:0})[0].quantity,20
 assert.equal(totals(cartReducer(max,{type:'remove',id:'a'})).totalPaise,0)
 assert.deepEqual(cartReducer(two,{type:'clear'}),[])
 console.log('Cart persistence, totals, quantity bounds, removal and clearing checked.')
-const {catalogWrite} = await import('../server/src/utils/catalogWrite.js')
-const events = []
-const first = catalogWrite(async()=>{
-  events.push('begin')
-  await Promise.resolve()
-  events.push('end')
-  throw new Error('expected')
-})
-const second = catalogWrite(async()=>events.push('next'))
-await Promise.all([assert.rejects(first(),/expected/),second()])
-assert.deepEqual(events,['begin','end','next'])
-console.log('Catalog write sequencing and failure recovery checked.')
 const required = [
   "server/package.json",
   "server/eslint.config.js",

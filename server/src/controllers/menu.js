@@ -15,14 +15,14 @@ export async function menu(req,res) {
 export async function item(req,res) {
   return send(res,found(await MenuItem.findById(req.params.id)))
 }
-export async function saveItem(req,res) {
-  if (req.input.category) found(await Category.exists({_id:req.input.category}))
-  const current = req.params.id ? found(await MenuItem.findById(req.params.id)) : new MenuItem()
+export async function saveItem(req,session) {
+  if (req.input.category) found(await Category.exists({_id:req.input.category}).session(session))
+  const current = req.params.id ? found(await MenuItem.findById(req.params.id).session(session)) : new MenuItem()
   current.set(req.input)
-  await current.save()
-  return send(res,current,req.params.id ? 200 : 201)
+  await current.save({session})
+  return current
 }
-export async function deleteItem(req,res) {
-  found(await MenuItem.findByIdAndDelete(req.params.id))
-  return send(res,null)
+export async function deleteItem(req,session) {
+  found(await MenuItem.findByIdAndDelete(req.params.id).session(session))
+  return null
 }

@@ -7,14 +7,14 @@ import { send } from '../utils/respond.js'
 export async function categories(req,res) {
   return send(res,await Category.find().sort({name:1}))
 }
-export async function saveCategory(req,res) {
-  const current = req.params.id ? found(await Category.findById(req.params.id)) : new Category()
+export async function saveCategory(req,session) {
+  const current = req.params.id ? found(await Category.findById(req.params.id).session(session)) : new Category()
   current.set(req.input)
-  await current.save()
-  return send(res,current,req.params.id ? 200 : 201)
+  await current.save({session})
+  return current
 }
-export async function deleteCategory(req,res) {
-  if (await MenuItem.exists({category:req.params.id})) throw new ApiError(409,'Move or remove the category items first')
-  found(await Category.findByIdAndDelete(req.params.id))
-  return send(res,null)
+export async function deleteCategory(req,session) {
+  if (await MenuItem.exists({category:req.params.id}).session(session)) throw new ApiError(409,'Move or remove the category items first')
+  found(await Category.findByIdAndDelete(req.params.id).session(session))
+  return null
 }
