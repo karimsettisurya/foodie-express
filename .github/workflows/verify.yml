@@ -1,5 +1,5 @@
 name: Verify Foodie Express
-on: [push, pull_request]
+'on': [push, pull_request]
 permissions:
   contents: read
 jobs:
@@ -32,6 +32,7 @@ jobs:
           "$RUNNER_TEMP/mongod" --version
           echo "MONGOMS_SYSTEM_BINARY=$RUNNER_TEMP/mongod" >> "$GITHUB_ENV"
       - run: npm --prefix server test
+      - run: cd server && node scripts/smoke.mjs
       - run: npm --prefix client test
       - run: npm --prefix client run build
       - run: node server/node_modules/@playwright/test/cli.js install --with-deps chromium --only-shell
