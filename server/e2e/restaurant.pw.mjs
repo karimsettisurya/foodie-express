@@ -90,7 +90,7 @@ for (const polling of [false, true])
     async ({ page, browser }) => {
       if (polling)
         await page.addInitScript(() => {
-          window.EventSource = undefined
+          globalThis.EventSource = undefined
         })
       await page.setViewportSize({ width: 375, height: 812 })
       await login(page)
