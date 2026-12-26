@@ -11,6 +11,6 @@ export async function auth(req,res,next) {
     throw new ApiError(401,'Please sign in')
   }
   req.user = await User.findById(claims.sub)
-  if (!req.user) throw new ApiError(401,'Please sign in')
+  if (!req.user || claims.version !== req.user.sessionVersion) throw new ApiError(401,'Please sign in')
   next()
 }

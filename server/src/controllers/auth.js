@@ -8,7 +8,7 @@ import { send } from '../utils/respond.js'
 const cookie = {httpOnly:true,sameSite:'lax',secure:env.NODE_ENV==='production',path:'/'}
 const profile = ({id,email,name,role}) => ({id,email,name,role})
 function session(res,user,status) {
-  const token = jwt.sign({sub:user.id},env.JWT_SECRET,{expiresIn:'2h'})
+  const token = jwt.sign({sub:user.id,version:user.sessionVersion},env.JWT_SECRET,{expiresIn:'2h'})
   res.cookie('session',token,{...cookie,maxAge:7200000})
   return send(res,profile(user),status)
 }
@@ -25,7 +25,19 @@ export async function login(req,res) {
   return session(res,user,200)
 }
 export const me = (req,res) => send(res,profile(req.user))
-export function logout(req,res) {
+export async function logout(req,res) {
+  await User.updateOne({_id:req.user.id},{$inc:{sessionVersion:1}})
+  res.clearCookie('session',cookie)
+  return send(res,null)
+}
+
+export async function password(req,res) {
+  const user = await User.findById(req.user.id).select('+passwordHash')
+  if (!await bcrypt.compare(req.input.current,user.passwordHash)) throw new ApiError(403,'Invalid password')
+  const changed = await User.updateOne({_id:user.id,passwordHash:user.passwordHash},
+    {$set:{passwordHash:await bcrypt.hash(req.input.password,12)},$inc:{sessionVersion:1},
+      $unset:{resetHash:1,resetUntil:1}})
+  if (!changed.matchedCount) throw new ApiError(409,'Sign in again')
   res.clearCookie('session',cookie)
   return send(res,null)
 }

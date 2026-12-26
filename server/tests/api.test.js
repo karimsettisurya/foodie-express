@@ -15,7 +15,7 @@ const body = () => ({
   phone:'9876543210',paymentMethod:'cod'
 })
 async function register(email) {
-  const agent = request.agent(app)
+  const agent = request.agent(app).set('X-Foodie-Request','1')
   const res = await agent.post('/api/auth/register').send({...credentials,email,name:'Sam'}).expect(201)
   expect(res.body.data.role).toBe('customer')
   expect(res.text).not.toContain('passwordHash')
@@ -42,7 +42,7 @@ afterAll(async()=>{
   await db?.stop()
 })
 test('session, roles and logout',async()=>{
-  const agent = request.agent(app)
+  const agent = request.agent(app).set('X-Foodie-Request','1')
   await agent.get('/api/auth/me').expect(401)
   await agent.post('/api/auth/register').send({...credentials,name:'Admin',role:'admin'}).expect(400)
   await agent.post('/api/auth/register').send({...credentials,name:'Duplicate'}).expect(409)
@@ -106,4 +106,17 @@ test('only one concurrent transition succeeds',async()=>{
   const results = await Promise.all([update(order._id,'preparing'),customer.patch('/api/orders/'+order._id+'/cancel')])
   expect(results.map(r=>r.status).sort()).toEqual([200,422])
   expect((await Order.findById(order._id)).history).toHaveLength(2)
+})
+
+test('writes require a non-simple header and reject untrusted origins',async()=>{
+  await request(app).post('/api/auth/login').send(credentials).expect(403)
+  await customer.post('/api/auth/logout').set('Origin','https://other.invalid').expect(403)
+})
+test('logout and password changes revoke copied cookies',async()=>{
+  const agent = request.agent(app).set('X-Foodie-Request','1')
+  for (const action of ['logout','password']) {
+    const login = await agent.post('/api/auth/login').send({...credentials,email:'other@example.test'}).expect(200)
+    await agent.post('/api/auth/'+action).send({current:credentials.password,password:'changed-test-only'}).expect(200)
+    await request(app).get('/api/auth/me').set('Cookie',login.headers['set-cookie'][0].split(';')[0]).expect(401)
+  }
 })

@@ -13,10 +13,11 @@ import { notFound } from './middleware/notFound.js'
 import { errorHandler } from './middleware/errorHandler.js'
 
 export const app = express()
-app.use(helmet(),cors({origin:env.CLIENT_ORIGIN,credentials:true}),cookieParser())
+app.disable('x-powered-by')
+app.use(helmet({referrerPolicy:{policy:'no-referrer'}}),cors({origin:env.CLIENT_ORIGIN,credentials:true}),cookieParser())
 app.use((req,res,next)=>{
   const origin = req.get('Origin')
-  if (!['GET','HEAD','OPTIONS'].includes(req.method) && origin && origin !== env.CLIENT_ORIGIN)
+  if (!['GET','HEAD','OPTIONS'].includes(req.method) && (req.get('X-Foodie-Request') !== '1' || (origin && origin !== env.CLIENT_ORIGIN) || req.get('Sec-Fetch-Site') === 'cross-site'))
     return next(new ApiError(403,'Origin denied'))
   next()
 })

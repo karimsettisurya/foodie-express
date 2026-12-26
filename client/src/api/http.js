@@ -1,6 +1,6 @@
 import axios from 'axios'
 export const api = axios.create({baseURL:import.meta.env.VITE_API_URL || 'http://localhost:4000/api',
-  withCredentials:true,timeout:15000})
+  headers:{'X-Foodie-Request':'1'},withCredentials:true,timeout:15000})
 api.interceptors.response.use(response=>response.data,error=>{
   const body = error.response?.data
   if (error.response?.status===401 && error.config?.url!=='/auth/login')
