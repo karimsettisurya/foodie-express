@@ -25,6 +25,8 @@ async function register(email) {
 }
 beforeAll(async()=>{
   process.env.MONGOMS_RUNTIME_DOWNLOAD = 'false'
+  for(const key of ['ERROR_WEBHOOK','STORAGE_KEY','STORAGE_URL','MAIL_API_KEY','MAIL_FROM']) delete process.env[key]
+  process.env.RENDER='false'
   db = await MongoMemoryReplSet.create({replSet:{count:1}})
   Object.assign(process.env,{NODE_ENV:'test',MONGO_URI:db.getUri(),JWT_SECRET:randomBytes(32).toString('hex'),
     CLIENT_ORIGIN:'http://localhost:5173',PORT:'4000'})
@@ -214,4 +216,29 @@ test('readiness, correlation, bounded categories and repeatable migration',async
   await User.collection.updateOne({email:credentials.email},{$unset:{sessionVersion:1}})
   expect((await migrate()).modifiedCount).toBe(1)
   expect((await migrate()).modifiedCount).toBe(0)
+})
+
+test('two handlers share the same atomic counter',async()=>{
+  const {throttle}=await import('../src/middleware/limit.js')
+  const context={ip:'127.0.0.1'}
+  await throttle('small',1)(context,{},()=>{})
+  await expect(throttle('small',1)(context,{set:()=>{}},()=>{})).rejects.toMatchObject({status:429})
+})
+test('overnight opening hours use India time',async()=>{
+  const {checkStore}=await import('../src/services/store.js')
+  const settings={opens:'22:00',closes:'02:00',pins:[]}
+  expect(()=>checkStore(settings,'411001',new Date('2026-01-01T19:00:00Z'))).not.toThrow()
+  expect(()=>checkStore(settings,'411001',new Date('2026-01-01T10:00:00Z'))).toThrow()
+})
+
+test('staff provisioning requires verification and revokes previous sessions',async()=>{
+  const {appointStaff}=await import('../src/services/store.js')
+  const {atomic}=await import('../src/utils/catalogWrite.js')
+  const email='cook@example.test'
+  const cook=await register(email)
+  await expect(atomic(session=>appointStaff(email,session))).rejects.toMatchObject({status:409})
+  await User.updateOne({email},{$set:{verified:true}})
+  await atomic(session=>appointStaff(email,session))
+  await cook.get('/api/auth/me').expect(401)
+  expect((await User.findOne({email})).role).toBe('staff')
 })

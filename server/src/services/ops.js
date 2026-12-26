@@ -10,7 +10,7 @@ export function record(event){
 export function monitor(requestId){
   const event={event:'server_error',requestId}
   record(event)
-  if(env.ERROR_WEBHOOK)fetch(env.ERROR_WEBHOOK,{method:'POST',redirect:'error',
+  if(env.NODE_ENV!=='test' && env.ERROR_WEBHOOK)fetch(env.ERROR_WEBHOOK,{method:'POST',redirect:'error',
     signal:AbortSignal.timeout(3000),headers:{'Content-Type':'application/json'},body:JSON.stringify(event)})
     .catch(()=>record({event:'monitor_unavailable',requestId}))
 }

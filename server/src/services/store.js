@@ -9,10 +9,11 @@ export const Store=mongoose.model('Store',new mongoose.Schema({
   _id:String,paused:{type:Boolean,default:false},opens:{type:String,default:'00:00'},
   closes:{type:String,default:'00:00'},pins:[String]
 }))
-export const Audit=mongoose.model('Audit',new mongoose.Schema({
+const auditSchema=new mongoose.Schema({
   actor:mongoose.Schema.Types.ObjectId,action:String,target:String
-},{timestamps:true}))
-Audit.schema.index({createdAt:-1,_id:-1})
+},{timestamps:true})
+auditSchema.index({createdAt:-1,_id:1})
+export const Audit=mongoose.model('Audit',auditSchema)
 export async function audit(req,action,target,session) {
   await new Audit({actor:req.user.id,action,target:String(target)}).save({session})
 }
@@ -23,4 +24,12 @@ export function checkStore(store,pin,date=new Date()){
   const open=opens===closes || (opens<closes? now>=opens && now<closes : now>=opens || now<closes)
   if(paused || !open) throw new ApiError(409,'Ordering is currently closed')
   if(pins.length && !pins.includes(pin)) throw new ApiError(422,'Delivery is unavailable for this PIN')
+}
+
+export async function appointStaff(email,session){
+  const {User}=await import('../models/User.js')
+  const person=await User.findOneAndUpdate({email,verified:true,role:'customer'},
+    {$set:{role:'staff'},$inc:{sessionVersion:1}},{session,returnDocument:'after'})
+  if(!person)throw new ApiError(409,'Requires a verified customer')
+  await new Audit({action:'operator.appointStaff',target:person.id}).save({session})
 }

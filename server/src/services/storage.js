@@ -10,7 +10,7 @@ export async function upload(bytes){
     data=await sharp(bytes,{limitInputPixels:16000000}).rotate().resize({width:960,withoutEnlargement:true}).webp({quality:82}).toBuffer()
   } catch { throw new ApiError(400,'Invalid image') }
   const key=randomUUID()+'.webp'
-  if(!env.STORAGE_KEY || !env.STORAGE_URL){
+  if(env.NODE_ENV==='test'||!env.STORAGE_KEY || !env.STORAGE_URL){
     if(env.NODE_ENV==='production')throw new ApiError(503,'Storage unavailable')
     if(images.size>=50)images.delete(images.keys().next().value)
     images.set(key,data)

@@ -4,7 +4,7 @@ import { ApiError } from '../utils/ApiError.js'
 export const inbox = new Map()
 export async function deliver(to,purpose,token) {
   const link=env.CLIENT_ORIGIN+'/access#'+purpose+'='+token
-  if(!env.MAIL_API_KEY || !env.MAIL_FROM){
+  if(env.NODE_ENV==='test'||!env.MAIL_API_KEY || !env.MAIL_FROM){
     if(env.NODE_ENV==='production') throw new ApiError(503,'Mail unavailable')
     if(inbox.size>=100) inbox.delete(inbox.keys().next().value)
     inbox.set(to,link)

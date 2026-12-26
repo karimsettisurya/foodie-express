@@ -1,3 +1,4 @@
+import { throttle } from '../middleware/limit.js'
 import { subscribe } from '../services/events.js'
 import { Router } from 'express'
 import { z } from 'zod'
@@ -22,7 +23,7 @@ const customer = authorize('customer')
 const admin = authorize('admin','staff')
 export const orderRoutes = Router()
 orderRoutes.get('/events',auth,subscribe)
-orderRoutes.post('/orders',auth,customer,validate(order),place)
+orderRoutes.post('/orders',auth,customer,throttle('checkout',120),validate(order),place)
 orderRoutes.get('/orders/mine',auth,customer,validate(paging,'query'),list)
 orderRoutes.get('/orders/:id',auth,validateId,detail)
 orderRoutes.patch('/orders/:id/cancel',auth,validateId,change('cancelled'))

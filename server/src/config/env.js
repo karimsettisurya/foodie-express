@@ -1,4 +1,5 @@
-import 'dotenv/config'
+import dotenv from 'dotenv'
+if(process.env.NODE_ENV!=='test')dotenv.config({quiet:true})
 import { z } from 'zod'
 export const env = z.object({
   NODE_ENV: z.enum(['development','production','test']).default('development'),
