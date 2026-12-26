@@ -70,3 +70,13 @@ test('a checkout retry reuses the key and sends expected unit prices',async()=>{
   expect(payload.requestKey).toBeTruthy()
   expect(api.post.mock.calls[1][1].requestKey).toEqual(payload.requestKey)
 })
+
+test('recovery requests only the supplied email',async()=>{
+  const {Access}=await import('../src/pages/Account.jsx')
+  api.post.mockResolvedValue({})
+  render(<MemoryRouter><Access/></MemoryRouter>)
+  fill('Email','person@example.test')
+  fireEvent.click(screen.getByText('Send reset link'))
+  expect(await screen.findByText(/If registered/)).toBeVisible()
+  expect(api.post).toHaveBeenCalledWith('/auth/forgot',{email:'person@example.test'})
+})

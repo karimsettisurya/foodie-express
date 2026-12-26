@@ -8,10 +8,11 @@ import { money } from '../../context/cart.js'
 const next = {placed:['preparing','cancelled'],preparing:['out_for_delivery'],out_for_delivery:['delivered']}
 
 export function ManageOrders() {
+  const [q,search]=useState('')
   const [status,setStatus] = useState('')
   const [page,setPage] = useState(1)
   const [busy,setBusy] = useState(false)
-  const query = useData('/admin/orders?page='+page+(status?'&status='+status:''))
+  const query = useData('/admin/orders?page='+page+(q?'&q='+encodeURIComponent(q):'')+(status?'&status='+status:''))
   const toast = useToast()
   async function change(id,value) {
     if (!window.confirm('Move this order to '+label(value)+'?')) return
@@ -24,6 +25,9 @@ export function ManageOrders() {
     finally { query.reload(); setBusy(false) }
   }
   return <div className="stack"><h1>Orders</h1>
+    <form className="row" onSubmit={e=>{e.preventDefault();search(e.target.elements.query.value.trim());setPage(1)}}>
+      <label>Order ID, last six characters or mobile number<input name="query" type="search"/></label>
+      <button>Search</button></form>
     <div className="row"><select aria-label="Filter status" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>
       <option value="">All statuses</option>
       {[...stages,'cancelled'].map(s=><option key={s} value={s}>{label(s)}</option>)}</select>

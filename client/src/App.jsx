@@ -14,6 +14,7 @@ import { AdminDashboard } from './pages/admin/AdminDashboard.jsx'
 import { ManageMenu } from './pages/admin/ManageMenu.jsx'
 import { ManageOrders } from './pages/admin/ManageOrders.jsx'
 import { Access,Account } from './pages/Account.jsx'
+import { Settings } from './pages/admin/Settings.jsx'
 import './styles.css'
 
 function Navbar() {
@@ -29,7 +30,7 @@ function Navbar() {
     <NavLink to="/">Menu</NavLink>
     {user && <NavLink to="/account">Account</NavLink>}
     {user?.role==='staff'?<NavLink to="/admin/orders">Orders</NavLink>:user?.role==='admin'?<>
-      <NavLink end to="/admin">Dashboard</NavLink><NavLink to="/admin/menu">Manage menu</NavLink>
+      <NavLink to="/admin/settings">Settings</NavLink><NavLink end to="/admin">Dashboard</NavLink><NavLink to="/admin/menu">Manage menu</NavLink>
       <NavLink to="/admin/orders">Orders</NavLink></>:<>
       {user && <NavLink to="/orders">My orders</NavLink>}
       <button onClick={()=>setOpen(true)}>Cart · {lines.reduce((sum,item)=>sum+item.quantity,0)}</button></>}
@@ -53,6 +54,7 @@ export default function App() {
       </Route>
       <Route element={<AdminRoute/>}>
         <Route path="/admin" element={<AdminDashboard/>}/>
+        <Route path="/admin/settings" element={<Settings/>}/>
         <Route path="/admin/menu" element={<ManageMenu/>}/>
 
       </Route>

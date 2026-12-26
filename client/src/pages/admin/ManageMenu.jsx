@@ -5,10 +5,24 @@ import { Results,Pagination,Modal,useToast } from '../../components/UI.jsx'
 import { money } from '../../context/cart.js'
 
 function Editor({edit,categories,save,close,busy,error}) {
+  const [uploading,setUploading]=useState(false)
+  const [issue,setIssue]=useState('')
+  const [url,setUrl]=useState(edit.item.imageUrl||'')
+  async function upload(e){
+    const file=e.target.files[0]
+    if(!file)return
+    setUploading(true)
+    setIssue('')
+    try{
+      const result=await api.post('/admin/images',file,{headers:{'Content-Type':file.type}})
+      setUrl(result.data)
+    }catch(err){setIssue(err.message)}finally{setUploading(false)}
+  }
   const {path,item} = edit
   const dish = path==='/menu'
   function submit(e) {
     e.preventDefault()
+    if(uploading)return
     const fields = Object.fromEntries(new FormData(e.currentTarget))
     if (dish) {
       fields.pricePaise = Math.round(Number(fields.price)*100)
@@ -27,11 +41,13 @@ function Editor({edit,categories,save,close,busy,error}) {
           {categories.map(c=><option key={c._id} value={c._id}>{c.name}</option>)}</select></label>
         <label>Price (₹)<input name="price" type="number" min="0.01" max="100000" step="0.01" required
           defaultValue={item.pricePaise?item.pricePaise/100:''}/></label>
-        <label>Image URL (optional HTTPS)<input type="url" name="imageUrl" defaultValue={item.imageUrl}/></label>
+        <label>Upload image (up to 4 MB)<input type="file" accept="image/png,image/jpeg,image/webp" onChange={upload} disabled={uploading}/></label>
+        {issue && <p role="alert">{issue}</p>}
+        <label>Image URL<input name="imageUrl" value={url} onChange={e=>setUrl(e.target.value)}/></label>
         <label><input type="checkbox" name="isVeg" defaultChecked={item.isVeg}/> Vegetarian</label>
         <label><input type="checkbox" name="available" defaultChecked={item.available??true}/> Available</label>
       </>}
-      {error && <p role="alert">{error}</p>}<button disabled={busy}>Save</button>
+      {error && <p role="alert">{error}</p>}<button disabled={busy||uploading}>Save</button>
     </form></Modal>
 }
 export function ManageMenu() {
