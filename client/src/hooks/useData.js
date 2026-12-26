@@ -1,6 +1,15 @@
 import { useEffect,useState } from 'react'
 import { api } from '../api/http.js'
 
+async function load(path,signal){
+  if(path!=='/categories')return api.get(path,{signal})
+  const result=await api.get('/categories?limit=50',{signal})
+  for(let page=2;page<=result.pagination.pages;page++){
+    const next=await api.get('/categories?limit=50&page='+page,{signal})
+    result.data.push(...next.data)
+  }
+  return result
+}
 export function useData(path) {
   const [version,setVersion] = useState(0)
   const [refresh,tick]=useState(0)
@@ -16,7 +25,7 @@ export function useData(path) {
   useEffect(()=>{
     const controller = new AbortController()
     set(previous=>previous.path===path && previous.data?previous:{loading:true})
-    api.get(path,{signal:controller.signal}).then(result=>{
+    load(path,controller.signal).then(result=>{
       if (!controller.signal.aborted) set({...result,path})
     }).catch(error=>{ if (!controller.signal.aborted) set({error:error.message}) })
     return ()=>controller.abort()

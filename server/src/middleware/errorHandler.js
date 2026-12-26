@@ -1,3 +1,4 @@
+import { monitor } from '../services/ops.js'
 import { ApiError } from '../utils/ApiError.js'
 export function errorHandler(error, req, res, next) {
   if (res.headersSent) return next(error)
@@ -7,8 +8,8 @@ export function errorHandler(error, req, res, next) {
     issue = new ApiError(400, 'Invalid request')
   if (error.status === 413) issue = new ApiError(413, 'Request too large')
   if (!(issue instanceof ApiError)) {
-    console.error('Unexpected server error', error.name)
+    monitor(req.id)
     issue = new ApiError(500, 'Internal server error')
   }
-  res.status(issue.status).json({ success:false, message:issue.message, errors:issue.errors })
+  res.status(issue.status).json({ success:false, requestId:req.id, message:issue.message, errors:issue.errors })
 }

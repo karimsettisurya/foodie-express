@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { accounts } from './routes/account.js'
 import { operations } from './routes/operations.js'
+import { ready,telemetry } from './services/ops.js'
 import helmet from 'helmet'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
@@ -16,6 +17,9 @@ import { errorHandler } from './middleware/errorHandler.js'
 
 export const app = express()
 app.disable('x-powered-by')
+app.use(telemetry)
+app.get('/health',(_req,res)=>res.json({ok:true}))
+app.get('/ready',ready)
 app.use(helmet({contentSecurityPolicy:{directives:{imgSrc:["'self'",'data:',...(env.STORAGE_URL?[new URL(env.STORAGE_URL).origin]:[])]}},referrerPolicy:{policy:'no-referrer'}}),cors({origin:env.CLIENT_ORIGIN,credentials:true}),cookieParser())
 app.use((req,res,next)=>{
   const origin = req.get('Origin')
@@ -28,8 +32,8 @@ app.use('/api/auth',authRoutes,accounts)
 app.use('/api',operations,menuRoutes)
 app.use('/api',orderRoutes)
 app.use('/api',dashboardRoutes)
-if (process.env.RENDER === 'true') {
-  app.set('trust proxy', 1)
+if (process.env.RENDER === 'true') app.set('trust proxy', 1)
+if (process.env.RENDER === 'true' || env.SERVE_CLIENT) {
   const dist = fileURLToPath(new URL('../../client/dist/', import.meta.url))
   app.use(express.static(dist))
   app.get(/^(?!\/api(?:\/|$)).*/, (req, res) => {

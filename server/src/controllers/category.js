@@ -1,11 +1,11 @@
 import { Category } from '../models/Category.js'
 import { MenuItem } from '../models/MenuItem.js'
 import { ApiError } from '../utils/ApiError.js'
-import { found } from '../utils/list.js'
-import { send } from '../utils/respond.js'
+import { found,paginate } from '../utils/list.js'
+
 
 export async function categories(req,res) {
-  return send(res,await Category.find().sort({name:1}))
+  return paginate(res,Category,{},req.input,{name:1})
 }
 export async function saveCategory(req,session) {
   const current = req.params.id ? found(await Category.findById(req.params.id).session(session)) : new Category()

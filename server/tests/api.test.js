@@ -201,3 +201,17 @@ test('order change stream emits only a refresh signal to the owner',async()=>{
     expect(await signal).toBe('data: refresh\n\n')
   }finally{await stopEvents()}
 },15000)
+
+test('readiness, correlation, bounded categories and repeatable migration',async()=>{
+  const live=await request(app).get('/health').set('X-Request-ID','untrusted').expect(200)
+  expect(live.headers['x-request-id']).toMatch(/^[a-f0-9-]{36}$/)
+  await request(app).get('/ready').expect(200)
+  const result=await request(app).get('/api/categories?limit=1').expect(200)
+  expect(result.body.data).toHaveLength(1)
+  expect(result.body.pagination.limit).toBe(1)
+  await request(app).get('/api/categories?limit=100').expect(400)
+  const {migrate}=await import('../src/services/migrate.js')
+  await User.collection.updateOne({email:credentials.email},{$unset:{sessionVersion:1}})
+  expect((await migrate()).modifiedCount).toBe(1)
+  expect((await migrate()).modifiedCount).toBe(0)
+})

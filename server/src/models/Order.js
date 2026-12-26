@@ -26,4 +26,6 @@ schema.index({user:1,requestKey:1},{unique:true,partialFilterExpression:{request
 schema.index({user:1,createdAt:-1})
 schema.index({status:1,createdAt:-1})
 schema.index({deliveredAt:1})
+schema.index({phone:1,createdAt:-1})
+schema.index({createdAt:-1,_id:1})
 export const Order = model('Order',schema)

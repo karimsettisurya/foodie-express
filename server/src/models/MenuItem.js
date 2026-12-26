@@ -8,5 +8,6 @@ const schema = new Schema({
   description:String, imageUrl:String
 }, { timestamps:true })
 schema.index({category:1,pricePaise:1})
+schema.index({name:1,_id:1})
 schema.index({name:'text'})
 export const MenuItem = model('MenuItem',schema)

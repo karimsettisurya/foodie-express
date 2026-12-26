@@ -19,7 +19,7 @@ const filters = paging.extend({category:id.optional(),q:z.string().trim().max(80
   sort:z.enum(['price_asc','price_desc']).optional(),isVeg:z.enum(['true','false']).optional()})
 const changes = schema => validate(schema.partial().refine(data=>Object.keys(data).length>0,'No changes'))
 export const menuRoutes = Router()
-menuRoutes.get('/categories',categories)
+menuRoutes.get('/categories',validate(paging,'query'),categories)
 menuRoutes.post('/categories',admin,validate(category),catalogWrite(saveCategory))
 menuRoutes.patch('/categories/:id',admin,validateId,changes(category),catalogWrite(saveCategory))
 menuRoutes.delete('/categories/:id',admin,validateId,catalogWrite(deleteCategory))
