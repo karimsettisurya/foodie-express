@@ -80,3 +80,16 @@ test('recovery requests only the supplied email',async()=>{
   expect(await screen.findByText(/If registered/)).toBeVisible()
   expect(api.post).toHaveBeenCalledWith('/auth/forgot',{email:'person@example.test'})
 })
+
+test('a server conflict refreshes prices before a new confirmation',async()=>{
+  mount()
+  address()
+  fill('PIN code','411001')
+  fill('Mobile number','9876543210')
+  api.get.mockResolvedValueOnce({data:item}).mockResolvedValue({data:{...item,pricePaise:12000}})
+  api.post.mockRejectedValue(Object.assign(new Error('Prices changed'),{status:409}))
+  submit()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Review your cart')
+  expect(screen.getByText('₹292.00')).toBeVisible()
+  expect(api.post).toHaveBeenCalledTimes(1)
+})

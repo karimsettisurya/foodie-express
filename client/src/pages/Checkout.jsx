@@ -15,6 +15,20 @@ export function Checkout() {
     if(api.defaults)api.get('/auth/profile').then(r=>setAddresses(r.data.addresses)).catch(()=>{})
   },[])
   const pending=useRef(null)
+  const keyName='foodie.pendingOrder.v1'
+  function orderKey(signature){
+    if(!pending.current){
+      try{pending.current={signature,key:sessionStorage.getItem(keyName)||crypto.randomUUID()}}
+      catch{pending.current={signature,key:crypto.randomUUID()}}
+    }
+    if(pending.current.signature!==signature)pending.current={signature,key:crypto.randomUUID()}
+    try{sessionStorage.setItem(keyName,pending.current.key)}catch{/* in-memory fallback */}
+    return pending.current.key
+  }
+  function forgetKey(){
+    pending.current=null
+    try{sessionStorage.removeItem(keyName)}catch{/* storage disabled */}
+  }
   const navigate = useNavigate()
   const toast = useToast()
   const [busy,setBusy] = useState(false)
@@ -39,12 +53,21 @@ export function Checkout() {
         return setError('The menu changed. Review the updated total before submitting again.')
       const items = lines.map(({_id,quantity,pricePaise})=>({menuItemId:_id,quantity,expectedPricePaise:pricePaise}))
       const signature=JSON.stringify({items,deliveryAddress,phone})
-      if (pending.current?.signature!==signature) pending.current={signature,key:crypto.randomUUID()}
-      const {data} = await api.post('/orders',{requestKey:pending.current.key,items,deliveryAddress,phone,paymentMethod:'cod'})
+      const {data} = await api.post('/orders',{requestKey:orderKey(signature),items,deliveryAddress,phone,paymentMethod:'cod'})
+      forgetKey()
       dispatch({type:'clear'})
       toast('Order placed')
       navigate('/orders/'+data._id,{replace:true})
-    } catch(err) { setError(err.message) } finally { setBusy(false) }
+     } catch(err) {
+      if(err.status===409 || err.status===422){
+        forgetKey()
+        await Promise.all(lines.map(async item=>{
+          try{dispatch({type:'refresh',item:(await api.get('/menu/'+item._id)).data})}
+          catch(e){if(e.status===404)dispatch({type:'refresh',item:{...item,available:false}})}
+        }))
+        setError(err.message+' Review your cart before trying again.')
+      }else setError(err.message)
+    } finally { setBusy(false) }
   }
   if (!lines.length) return <Link to="/">Your cart is empty. Browse dishes</Link>
   return <><h1>Checkout</h1><div className="columns">
