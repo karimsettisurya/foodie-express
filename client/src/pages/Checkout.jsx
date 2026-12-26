@@ -1,4 +1,4 @@
-import { useRef,useState } from 'react'
+import { useEffect,useRef,useState } from 'react'
 import { Link,useNavigate } from 'react-router-dom'
 import { useCart } from '../context/CartContext.jsx'
 import { totals } from '../context/cart.js'
@@ -9,6 +9,11 @@ import { OrderSummary } from './Cart.jsx'
 const fields = {line1:'Street address',line2:'Apartment (optional)',city:'City',state:'State',postalCode:'PIN code',phone:'Mobile number'}
 export function Checkout() {
   const {lines,dispatch} = useCart()
+  const form=useRef(null)
+  const [addresses,setAddresses]=useState([])
+  useEffect(()=>{
+    if(api.defaults)api.get('/auth/profile').then(r=>setAddresses(r.data.addresses)).catch(()=>{})
+  },[])
   const pending=useRef(null)
   const navigate = useNavigate()
   const toast = useToast()
@@ -43,7 +48,11 @@ export function Checkout() {
   }
   if (!lines.length) return <Link to="/">Your cart is empty. Browse dishes</Link>
   return <><h1>Checkout</h1><div className="columns">
-    <form noValidate className="panel stack" onSubmit={submit}>
+    <form ref={form} noValidate className="panel stack" onSubmit={submit}>
+      {!!addresses.length && <label>Saved address<select defaultValue="" onChange={e=>{
+        const address=addresses[e.target.value]
+        if(address)for(const key of Object.keys(fields))form.current.elements.namedItem(key).value=address[key]||''
+      }}><option value="">Choose an address</option>{addresses.map((a,i)=><option key={i} value={i}>{a.label}</option>)}</select></label>}
       {Object.entries(fields).map(([name,label])=><label key={name}>{label}
         <input name={name} required={name!=='line2'} maxLength={150} type={name==='phone'?'tel':'text'}/></label>)}
       <p>Cash on Delivery</p>

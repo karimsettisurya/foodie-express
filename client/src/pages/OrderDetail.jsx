@@ -1,3 +1,4 @@
+import { useCart } from '../context/CartContext.jsx'
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { api } from '../api/http.js'
@@ -18,6 +19,21 @@ export function Receipt({order}) {
   </div>
 }
 export function OrderDetail() {
+  const {dispatch,setOpen,lines}=useCart()
+  async function reorder(order){
+    if(lines.length && !window.confirm('Replace your cart with this order at current prices?'))return
+    setBusy(true)
+    try{
+      const dishes=await Promise.all(order.items.map(async item=>(await api.get('/menu/'+item.menuItemId)).data))
+      if(dishes.some(d=>!d.available))throw new Error('Some dishes are unavailable. Your cart is unchanged.')
+      dispatch({type:'clear'})
+      dishes.forEach((item,i)=>{
+        dispatch({type:'add',item})
+        dispatch({type:'quantity',id:item._id,quantity:order.items[i].quantity})
+      })
+      setOpen(true)
+    }catch(err){toast(err.message)}finally{setBusy(false)}
+  }
   const {id} = useParams()
   const path = '/orders/'+id
   const query = useData(path)
@@ -33,6 +49,7 @@ export function OrderDetail() {
   return <section className="panel stack"><div className="row"><h1>Order #{id.slice(-6)}</h1>
     <button className="quiet" onClick={query.reload}>Refresh</button></div>
     <Results query={query}>{order=><><Receipt order={order}/>
+      <button disabled={busy} onClick={()=>reorder(order)}>Reorder at current prices</button>
       {order.status==='placed' && <button disabled={busy} onClick={cancel}>Cancel order</button>}</>}</Results>
   </section>
 }

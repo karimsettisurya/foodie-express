@@ -13,6 +13,7 @@ import { OrderDetail } from './pages/OrderDetail.jsx'
 import { AdminDashboard } from './pages/admin/AdminDashboard.jsx'
 import { ManageMenu } from './pages/admin/ManageMenu.jsx'
 import { ManageOrders } from './pages/admin/ManageOrders.jsx'
+import { Access,Account } from './pages/Account.jsx'
 import './styles.css'
 
 function Navbar() {
@@ -26,7 +27,8 @@ function Navbar() {
   }
   return <header><nav><Link className="brand" to="/">Foodie<span>Express</span></Link>
     <NavLink to="/">Menu</NavLink>
-    {user?.role==='admin'?<>
+    {user && <NavLink to="/account">Account</NavLink>}
+    {user?.role==='staff'?<NavLink to="/admin/orders">Orders</NavLink>:user?.role==='admin'?<>
       <NavLink end to="/admin">Dashboard</NavLink><NavLink to="/admin/menu">Manage menu</NavLink>
       <NavLink to="/admin/orders">Orders</NavLink></>:<>
       {user && <NavLink to="/orders">My orders</NavLink>}
@@ -52,8 +54,11 @@ export default function App() {
       <Route element={<AdminRoute/>}>
         <Route path="/admin" element={<AdminDashboard/>}/>
         <Route path="/admin/menu" element={<ManageMenu/>}/>
-        <Route path="/admin/orders" element={<ManageOrders/>}/>
+
       </Route>
+      <Route path="/access" element={<Access/>}/>
+      <Route element={<ProtectedRoute role="customer,admin,staff"/>}><Route path="/account" element={<Account/>}/></Route>
+      <Route element={<ProtectedRoute role="admin,staff"/>}><Route path="/admin/orders" element={<ManageOrders/>}/></Route>
       <Route path="*" element={<Link to="/">Page not found. Return to menu</Link>}/>
     </Routes></main></ToastProvider>
 }

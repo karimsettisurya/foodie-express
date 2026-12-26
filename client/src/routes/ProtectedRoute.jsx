@@ -5,5 +5,5 @@ export function ProtectedRoute({role='customer'}) {
   const location = useLocation()
   if (loading) return <p role="status">Restoring session…</p>
   if (!user) return <Navigate replace to="/login" state={{from:location.pathname}}/>
-  return user.role===role?<Outlet/>:<Navigate replace to={user.role==='admin'?'/admin':'/'}/>
+  return role.split(',').includes(user.role)?<Outlet/>:<Navigate replace to={user.role==='admin'?'/admin':'/'}/>
 }

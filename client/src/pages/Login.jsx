@@ -17,7 +17,7 @@ export function Login({register=false}) {
     try {
       const user = await authenticate(register?'register':'login',Object.fromEntries(new FormData(e.currentTarget)))
       toast('Welcome, '+user.name)
-      navigate(user.role==='admin'?'/admin':state?.from || '/', {replace:true})
+      navigate(user.role==='admin'?'/admin':user.role==='staff'?'/admin/orders':state?.from || '/', {replace:true})
     } catch(err) { setError(err.message) } finally { setBusy(false) }
   }
   return <form className="panel stack narrow" onSubmit={submit}><h1>{title}</h1>
@@ -25,6 +25,7 @@ export function Login({register=false}) {
     <label>Email<input required name="email" type="email" autoComplete="email"/></label>
     <label>Password<input required name="password" type="password" minLength={8} autoComplete={register?'new-password':'current-password'}/></label>
     {error && <p role="alert">{error}</p>}<button disabled={busy}>{title}</button>
+    {!register && <Link to="/access">Forgot password?</Link>}
     <Link state={state} to={register?'/login':'/register'}>{register?'Already registered? Sign in':'Create a customer account'}</Link>
   </form>
 }
